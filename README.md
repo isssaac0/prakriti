@@ -1,53 +1,147 @@
-# Prakriti — Organic Food Marketplace (Capstone)
+# Prakriti (प्रकृति) — Farm-Direct Organic Food Marketplace
 
-Awwwards-style, bilingual (English / हिन्दी) organic marketplace for the Indian market.
+A bilingual (**English / हिन्दी**), full-stack organic food marketplace for India connecting verified regional farmers and organic collectives directly with households. Built with a WebGL/Three.js interactive storefront, GSAP scroll choreography, and an ACID-transactional Express + PostgreSQL backend.
 
-## Run
+---
+
+## Live Links
+
+| Resource | URL |
+|---|---|
+| **Frontend (Vercel)** | https://prakriti-orpin.vercel.app/ |
+| **Backend API (Render)** | https://prakriti-api-kbux.onrender.com/ |
+| **GitHub Repository** | https://github.com/isssaac0/prakriti |
+
+---
+
+## Key Features
+
+- **Dual Buying Modes:** Shop **From the Retailer** (any quantity, 24–48h delivery) or **Directly from the Farmer** (lower farm-gate prices with Minimum Order Quantity enforcement, 3–7 day dispatch) across 39 organic products and 8 categories.
+- **Bilingual Storefront (EN / हिन्दी):** Instant language toggle across navigation, product catalog, recipes, editorial articles, and notifications.
+- **Community Food Clubs & Vault:** Locality-based group buying where neighbours pool orders to unlock bulk pricing; unfilled clubs automatically credit members' Vault with optional refunds to the original payment method.
+- **Subscription Baskets:** Configurable Daily, Alternate-day, or Weekly essential plans (1, 3, or 6 months with 8%–15% savings) with pause, resume, and cancel controls.
+- **Gamified Rewards & Eco Impact:** Server-decided 8-segment Reward Wheel (unlocked on ₹1,000+ orders), 5-question Eco Quiz, Green Challenges, plastic-saved tracking (`0.18 kg` per order), interactive impact calculator, and a 3D India delivery globe.
+- **Smart Recipe Finder & Journal:** 12 bilingual Indian recipes ranked by ingredients already in your kitchen with one-click cart additions, plus 5 long-form articles on sustainable farming.
+- **Four Role-Based Dashboards & RBAC:** Dedicated portals for **Customer**, **Seller**, **Farmer**, and **Admin** with strict route and API role isolation.
+- **7-Stage Order Tracking & Verified Reviews:** Item-level fulfillment tracking from *Order Placed* to *Delivered*, with seller/farmer ratings restricted to verified buyers with delivered orders.
+- **Payments & Concurrency Safety:** Server-authoritative pricing, sorted `SELECT ... FOR UPDATE` inventory locking, Razorpay Checkout & HMAC-SHA256 webhook verification, and Cash-on-Delivery (COD).
+
+---
+
+## Tech Stack
+
+### Frontend
+- **Framework & Build:** React 18, Vite 5, React Router v6
+- **State & Localization:** Zustand (persisted session/cart), custom EN/HI i18n
+- **3D & Shaders:** Three.js, custom GLSL shaders (FBM hero background & globe atmosphere), glTF (`avocado.glb`) + Blender Python pipeline (`blender/generate_produce.py`)
+- **Motion & UI:** GSAP + ScrollTrigger, Lenis smooth scroll, Framer Motion, Figma-tokenized CSS (`figma/DESIGN_SYSTEM.md`)
+
+### Backend
+- **Runtime & Framework:** Node.js (≥ 18), Express 5 (modular monolith)
+- **Validation & Security:** Zod, Helmet, CORS, Express Rate Limit, JWT, bcryptjs
+- **Payments & Media:** Razorpay Node SDK (HMAC-SHA256 Checkout & Webhooks), Cloudinary + Multer (optional product image uploads)
+
+### Database, Testing & DevOps
+- **Database:** PostgreSQL 16 (`pg` with numbered SQL migrations in `backend/migrations/`)
+- **Testing:** Vitest + Supertest (63 integration tests across 6 suites)
+- **Containerization:** Docker & Docker Compose (`backend/Dockerfile`, `backend/docker-compose.yml`)
+
+---
+
+## Project Structure
+
+```text
+prakriti/
+├── src/                    # React frontend (pages, 3D components, Zustand store, i18n)
+├── public/models/          # 3D glTF assets (avocado.glb)
+├── blender/                # Blender Python script for 3D produce generation
+├── figma/                  # Design system tokens & motion specification
+├── backend/
+│   ├── migrations/         # PostgreSQL SQL schema migrations
+│   ├── seed/               # Seed catalog data
+│   ├── src/
+│   │   ├── routes/         # Express routers (auth, catalog, commerce, engage, admin)
+│   │   └── services/       # Business logic (orders, payments, clubs, subs, rewards)
+│   ├── tests/              # Vitest + Supertest integration test suites
+│   └── docker-compose.yml  # Local/production container orchestration
+└── report/                 # Project documentation & SRS template
+```
+
+---
+
+## Local Setup
+
+### Prerequisites
+- **Node.js** v18 or higher
+- **PostgreSQL** 16 (or Docker Desktop)
+
+### 1. Clone the Repository
+```bash
+git clone https://github.com/isssaac0/prakriti.git
+cd prakriti
+```
+
+### 2. Configure Environment Variables
+Copy the example environment files and fill in your own local values:
+
+```bash
+# Root (frontend)
+cp .env.example .env
+
+# Backend
+cp backend/.env.example backend/.env
+```
+
+**Frontend (`.env`):**
+```env
+# Leave empty in dev (Vite proxies /api to localhost:4000); set full API URL in production
+VITE_API_URL=
+```
+
+**Backend (`backend/.env`):**
+```env
+NODE_ENV=development
+PORT=4000
+DATABASE_URL=postgres://<db_user>:<db_password>@localhost:5432/<db_name>
+JWT_SECRET=<your_random_32_plus_char_secret>
+CORS_ORIGINS=http://localhost:5173
+
+# Optional — required only for online Razorpay payments (COD works without these)
+RAZORPAY_KEY_ID=<your_razorpay_key_id>
+RAZORPAY_KEY_SECRET=<your_razorpay_key_secret>
+RAZORPAY_WEBHOOK_SECRET=<your_razorpay_webhook_secret>
+
+# Optional — required only for product image uploads
+CLOUDINARY_URL=<your_cloudinary_url>
+```
+
+### 3. Install, Migrate, Seed & Run Backend
+```bash
+cd backend
+npm install
+npm run migrate
+npm run seed
+npm run dev
+```
+The API server starts on `http://localhost:4000`.
+
+### 4. Install & Run Frontend
+Open a second terminal at the repository root:
 ```bash
 npm install
-npm run dev        # http://localhost:5173
-npm run build      # production build in /dist (uses relative paths + hash routing, host anywhere)
+npm run dev
 ```
-Needs internet on first load for Google Fonts (falls back to system fonts offline).
+Open `http://localhost:5173` in your browser.
 
-## Mandatory technologies — where each lives
-| Technology | Where |
-|---|---|
-| GSAP | preloader, word reveals, counters, wheel, magnetic buttons, confetti (`src/components/*`, `src/pages/*`) |
-| ScrollTrigger | pinned horizontal "farm to doorstep" journey, scrubbed manifesto, parallax, reveal-on-scroll (`Home.jsx`, `ui.jsx`) |
-| Three.js | hero scene with 3D tomato/orange/carrot/chilli/brinjal/leaves (`HeroScene.jsx`) + India delivery globe (`EcoGlobe.jsx`) |
-| WebGL | custom GLSL fragment shader (domain-warped fbm organic gradient, mouse-reactive) as hero background; globe atmosphere shader |
-| Lenis | smooth scrolling synced to ScrollTrigger (`App.jsx`) |
-| Blender | `blender/generate_produce.py` builds the six models and exports `.glb` to `public/models/` (run with Blender). The site renders procedural Three.js equivalents of the same shapes so it works without the exported files. |
-| Figma | `figma/DESIGN_SYSTEM.md` — tokens, type, components, frame list, motion spec |
-| Framer Motion | page curtain, menu, cart drawer, layout-animated grids, payment modal, charts, timeline |
+### 5. Run Tests (Optional)
+With a test PostgreSQL database configured via `TEST_DATABASE_URL`:
+```bash
+cd backend
+npm test
+```
 
-## The 12 features
-1 Multi-language (EN/HI toggle in nav) · 2 Eco packaging section + live plastic counter + calculator (`/eco`) ·
-3 Reward wheel (unlocked by ₹1,000+ orders), eco quiz, challenges (`/rewards`) · 4 Journal & articles (`/journal`) ·
-5 Four roles with dashboards (`/auth` → `/dashboard`) · 6 Seller ratings & verified-buyer reviews (`/seller/s1`) ·
-7 Razorpay-style dummy gateway with success/failure (`/checkout`) · 8 Food Clubs (`/clubs`) · 9 Recipe finder (`/recipes`) ·
-10 Subscription basket, pause/cancel (`/subscribe`) · 11 Coupons (checkout + admin generator) · 12 7-stage live order tracking (customer dashboard).
-
-## Demo script (5 minutes)
-1. Home → scroll (hero 3D, pinned journey, eco globe). Toggle **हिं**.
-2. `/auth` → "Instant demo login as Customer".
-3. Shop → add ghee + honey + tomatoes (≥ ₹1,000) → cart → coupon `FARM20` → Checkout → pay (try the failure scenario first, retry, then success).
-4. Order placed → "Spin now" → Reward Wheel. Dashboard → watch the order tracker advance (or "Simulate next stage").
-5. Dashboard → Rate seller (after Delivered). Clubs → join "Alphonso Dozen Drop" to unlock the price.
-6. Sign out → login as Seller / Farmer / Admin and show each dashboard (Admin → Coupons → generate one).
-
-Demo logins need no password. Test card for the gateway: `4111 1111 1111 1111`, any future expiry, CVV 123 ("Fill test card" button).
-All data (users, orders, payments) is simulated and stored in the browser's localStorage; Dashboard → "Reset demo data" restores the seed.
-
-## v1.1 additions
-- **Two buying modes** — every product with a farmer offer has *From the retailer* (any quantity, 24–48 h) and *Directly from the farmer* (lower price, **MOQ**, ships from the farm in 3–7 days). Choose on the product page (`/product/:id`) or switch the whole shop with the toggle on `/shop`. Cart and checkout enforce the MOQ (quantity cannot drop below it), tag each line as Retailer / Farmer-direct, and orders carry the mode through to tracking.
-- **Farmers manage it** — Farmer dashboard → *Harvests & Direct Offers*: set price, MOQ and live/paused per product; *Direct Orders* shows customer orders to ship.
-- **Ratings visible to everyone** — rating chip on every product card, cart line, checkout line and order; public profiles for sellers (`/seller/s1`) and farmers (`/farmer/f1`); seller & farmer dashboards show a rating banner with distribution plus the public-profile link. Customers can review a farmer or seller after a *Delivered* order (demo customer has a delivered farmer-direct order from Gurmeet Singh).
-- **Orbit section** on Home — pinned, scroll-driven: product name in the centre, two counter-rotating rings of packets.
-- Hero rebuilt (clean 3D produce, text kept in frame) and scroll performance tuned.
-
-## v1.2
-- **Role-based UI**: customers/guests get the full marketplace. Sellers, farmers and admins see only Dashboard, Journal and Eco Impact — no cart, shop, Food Clubs, recipes, subscriptions or rewards (those routes show a "customer-only" page).
-- Orbit section rebuilt with exact trigonometric placement and a much larger ring.
-- Hero produce now uses generated PBR textures (skin, bumps, veins). The avocado is a real scanned model — "Avocado" by Microsoft (CC0, from KhronosGroup/glTF-Sample-Assets), resized to 768 px textures in `public/models/avocado.glb`.
+### Docker Compose (Alternative)
+```bash
+cd backend
+JWT_SECRET=<your_random_32_plus_char_secret> docker compose up --build
+```
