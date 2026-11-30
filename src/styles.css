@@ -347,3 +347,9 @@ label.err input{border-color:var(--chili)}label em{color:var(--chili);font-style
 .nav-on-dark .menu-btn{background:rgba(245,242,234,.14);box-shadow:inset 0 0 0 1.5px rgba(245,242,234,.6)}
 .nav-on-dark .menu-btn:hover{background:rgba(245,242,234,.26)}
 .nav-on-dark .menu-btn i{background:#fff}
+
+/* listing cover-image picker */
+.gal{display:grid;gap:10px;margin:10px 0 18px;max-height:220px;overflow-y:auto;padding:12px;border:1px solid var(--line,#d9d3c3);border-radius:14px}
+.gal-row{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
+.gal-row button{width:44px;height:44px;font-size:1.5rem;border-radius:12px;border:2px solid transparent;background:rgba(0,0,0,.04);cursor:pointer;transition:.15s}
+.gal-row button:hover{transform:translateY(-2px)}.gal-row button.on{border-color:var(--moss,#2f6b3f);background:rgba(47,107,63,.14)}

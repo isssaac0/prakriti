@@ -9,6 +9,7 @@ const loadScript = () => (loading ||= new Promise((resolve, reject) => {
 
 /** Opens Razorpay for a server-created payment, then asks the server to verify it. Resolves { ok, status?, reason? }. Never trusts the browser's "success". */
 export async function collectPayment(payment, user, desc = 'Prakriti order') {
+  if (payment.demo) return collectFake(payment, desc);
   await loadScript();
   const outcome = await new Promise((resolve) => {
     const rz = new window.Razorpay({
@@ -22,4 +23,13 @@ export async function collectPayment(payment, user, desc = 'Prakriti order') {
   if (!outcome.ok) { await post(`/payments/${payment.razorpayOrderId}/cancel`, { reason: outcome.reason }).catch(() => {}); return { ok: false, reason: outcome.reason }; }
   try { const v = await post('/payments/verify', outcome.resp); return { ok: v.status === 'PAID', status: v.status }; }
   catch (e) { return { ok: false, reason: e.message }; }
+}
+
+// Demo gateway: <FakePay/> (mounted in App) listens for this event, shows a fake QR, and reports the outcome.
+async function collectFake(payment, desc) {
+  const outcome = await new Promise((resolve) => window.dispatchEvent(new CustomEvent('prk-fakepay', { detail: { payment, desc, resolve } })));
+  try {
+    const v = await post('/payments/demo-resolve', { razorpay_order_id: payment.razorpayOrderId, outcome: outcome.ok ? 'success' : 'fail' });
+    return v.status === 'PAID' ? { ok: true, status: v.status } : { ok: false, reason: outcome.reason || 'Payment failed' };
+  } catch (e) { return { ok: false, reason: e.message }; }
 }

@@ -95,7 +95,8 @@ export const useStore = create(
           return { ok: true, user };
         },
         login: async ({ email, password, role }) => guard(async () => get()._session(await post('/auth/login', { email, password, role: role?.toUpperCase() }))),
-        register: async ({ name, email, password, role, city }) => guard(async () => get()._session(await post('/auth/register', { name, email, password, role: role?.toUpperCase(), city }))),
+        // registering never signs the person in — they sign in afterwards
+        register: async ({ name, email, password, role, city }) => guard(async () => { const d = await post('/auth/register', { name, email, password, role: role?.toUpperCase(), city }); return { ok: true, user: d.user }; }),
         demoLogin: async (role) => guard(async () => get()._session(await post('/auth/demo-login', { role: role.toUpperCase() }))),
         logout: () => { setToken(null); set({ token: null, user: null, cart: [], couponCode: null, cartOpen: false, orders: [], subs: [], memberships: [], vault: {}, points: 0, spins: 0, quizDone: false, claimed: [], myCoupons: [], users: [], harvests: [], requests: [], ecoSaved: 0 }); get().refreshCatalog(); },
 

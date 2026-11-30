@@ -1,7 +1,7 @@
 import { tx, q } from '../db.js';
 import { HttpError, money } from '../lib.js';
 import { config } from '../config.js';
-import { gateway, verifyCheckoutSignature } from './razorpay.js';
+import { gateway, verifyCheckoutSignature, fakePaymentsEnabled } from './razorpay.js';
 import { cancelOrder } from './orders.js';
 import * as rewards from './rewards.js';
 
@@ -11,7 +11,7 @@ const paise = (n) => Math.round(n * 100);
 export async function createPayment({ purpose, refId, userId, amount }) {
   const rz = await gateway().orders.create({ amount: paise(amount), currency: 'INR', receipt: String(refId).slice(0, 40), notes: { purpose, refId } });
   const { rows } = await q('INSERT INTO payments(purpose,ref_id,user_id,amount,rz_order_id) VALUES ($1,$2,$3,$4,$5) RETURNING id', [purpose, refId, userId, amount, rz.id]);
-  return { paymentId: rows[0].id, keyId: config.razorpay.keyId, razorpayOrderId: rz.id, amount: paise(amount), currency: 'INR' };
+  return { paymentId: rows[0].id, keyId: config.razorpay.keyId || 'rzp_demo', demo: fakePaymentsEnabled(), razorpayOrderId: rz.id, amount: paise(amount), currency: 'INR' };
 }
 
 /** Idempotent: the first caller flips CREATED/FAILED -> PAID and applies side-effects; later callers (retry, webhook) are no-ops. */
@@ -99,3 +99,14 @@ export const releaseStale = async () => { // abandoned checkouts free their stoc
   for (const s of stale) await settleFailed(s.rz_order_id, 'Abandoned').catch(() => {});
   return stale.length;
 };
+
+/** Demo gateway only: the fake QR checkout reports its outcome here. Refused whenever real Razorpay keys are configured or in production. */
+export async function demoResolve(userId, rzOrderId, outcome) {
+  if (!fakePaymentsEnabled()) throw new HttpError(404, 'Not found', 'NOT_FOUND');
+  const p = (await q('SELECT id FROM payments WHERE rz_order_id=$1 AND user_id=$2', [rzOrderId, userId])).rows[0];
+  if (!p) throw new HttpError(404, 'Payment not found', 'NOT_FOUND');
+  if (outcome === 'success') await settlePaid(rzOrderId, `pay_demo_${Date.now().toString(36)}`, 'UPI');
+  else await settleFailed(rzOrderId, 'Payment failed (demo)');
+  const fresh = (await q('SELECT status FROM payments WHERE id=$1', [p.id])).rows[0];
+  return { status: fresh.status };
+}

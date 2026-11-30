@@ -6,12 +6,13 @@ import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { useStore } from './store';
 import { Curtain, Footer, Nav, Preloader, CartDrawer } from './components/Chrome';
 import { Toast } from './components/ui';
+import FakePay from './components/FakePay';
 import { Link, Navigate } from 'react-router-dom';
 // route-level code splitting: each page (and Three.js, used only by Home) loads on demand
 const Home = lazy(() => import('./pages/Home')); const Shop = lazy(() => import('./pages/Shop')); const Seller = lazy(() => import('./pages/Seller')); const Checkout = lazy(() => import('./pages/Checkout'));
 const Clubs = lazy(() => import('./pages/Clubs')); const Recipes = lazy(() => import('./pages/Recipes')); const Subscribe = lazy(() => import('./pages/Subscribe'));
 const Journal = lazy(() => import('./pages/Journal').then((m) => ({ default: m.Journal }))); const Article = lazy(() => import('./pages/Journal').then((m) => ({ default: m.Article })));
-const Product = lazy(() => import('./pages/Product')); const Eco = lazy(() => import('./pages/Eco')); const Rewards = lazy(() => import('./pages/Rewards')); const Auth = lazy(() => import('./pages/Auth')); const Dashboard = lazy(() => import('./pages/Dashboard'));
+const Product = lazy(() => import('./pages/Product')); const Eco = lazy(() => import('./pages/Eco')); const Rewards = lazy(() => import('./pages/Rewards')); const Auth = lazy(() => import('./pages/Auth')); const AdminLogin = lazy(() => import('./pages/AdminLogin')); const Dashboard = lazy(() => import('./pages/Dashboard'));
 const PageFallback = () => <div className="page wrap" role="status" aria-live="polite" style={{ minHeight: '60vh', display: 'grid', placeItems: 'center' }}><div className="spinner" /></div>;
 
 function Gate({ children }) {
@@ -60,12 +61,13 @@ export default function App() {
     <>
       <div className="grain" />
       {!ready && <Preloader onDone={() => { try { sessionStorage.setItem('prk-pre', '1'); } catch { /* storage blocked */ } setReady(true); }} />}
-      <Nav /><CartDrawer /><Toast />
+      <Nav /><CartDrawer /><Toast /><FakePay />
       <Curtain />
       <main id="main" key={pathname.startsWith('/journal/') ? 'article' : pathname}>
         <ErrorBoundary key={pathname}><Suspense fallback={<PageFallback />}>
         <Routes>
           <Route path="/" element={<Home ready={ready} />} />
+          <Route path="/admin-login" element={<AdminLogin />} />
           <Route path="/shop" element={<Gate><Shop /></Gate>} />
           <Route path="/seller/:id" element={<Seller />} />
           <Route path="/farmer/:id" element={<Seller />} />

@@ -1,5 +1,3 @@
-import 'dotenv/config';
-
 const env = process.env;
 const prod = env.NODE_ENV === 'production';
 const must = (k, dflt) => { const v = env[k] ?? dflt; if (v === undefined) throw new Error(`Missing env ${k}`); return v; };

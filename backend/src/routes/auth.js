@@ -33,7 +33,7 @@ r.post('/login', ah(async (req, res) => {
   const b = parse(z.object({ email: z.string().trim().email(), password: z.string().min(1).max(72), role: z.enum(['CUSTOMER', 'SELLER', 'FARMER', 'ADMIN']).optional() }), req.body);
   const row = (await q('SELECT * FROM users WHERE lower(email)=lower($1)', [b.email])).rows[0];
   const good = await bcrypt.compare(b.password, row?.password_hash || DUMMY);
-  if (!row || !good || (b.role && row.role !== b.role)) throw new HttpError(401, 'Incorrect email or password', 'BAD_CREDENTIALS');
+  if (!row || !good || (b.role && row.role !== b.role) || (row.role === 'ADMIN' && b.role !== 'ADMIN')) throw new HttpError(401, 'Incorrect email or password', 'BAD_CREDENTIALS');
   if (row.status === 'suspended') throw new HttpError(403, 'This account is suspended', 'SUSPENDED');
   const u = await load(row.id); ok(res, { token: signToken(u), user: pub(u) });
 }));

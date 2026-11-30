@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { q } from '../db.js';
 import { ah, ok, parse, HttpError, auth, role, approved, rid, audit } from '../lib.js';
 import { config } from '../config.js';
+import { GALLERY } from '../gallery.js';
 import { razorpayEnabled } from '../services/razorpay.js';
 
 export const r = Router();
@@ -58,7 +59,7 @@ r.get('/farmers', ah(async (_req, res) => ok(res, (await q('SELECT * FROM farmer
 const canEdit = (user, p) => user.role === 'ADMIN' || (user.role === 'SELLER' && user.seller_id && p.seller_id === user.seller_id);
 const sellerOf = (req) => (req.user.role === 'ADMIN' ? req.body.sellerId : req.user.seller_id);
 r.post('/products', auth(), role('SELLER', 'ADMIN'), approved, ah(async (req, res) => {
-  const b = parse(z.object({ en: z.string().trim().min(3).max(80), hi: z.string().trim().max(80).optional(), cat: z.string(), price: z.number().positive().max(1e6), unit: z.string().max(20), emoji: z.string().max(8).optional(), origin: z.string().max(80).optional(), stock: z.number().int().min(0).max(1e6).default(0), badge: z.string().max(30).optional(), tags: z.array(z.string()).max(8).default([]), sellerId: z.string().optional() }), req.body);
+  const b = parse(z.object({ en: z.string().trim().min(3).max(80), hi: z.string().trim().max(80).optional(), cat: z.string(), price: z.number().positive().max(1e6), unit: z.string().max(20), emoji: z.string().refine((e) => GALLERY.has(e), 'Pick a cover image from the gallery').optional(), origin: z.string().max(80).optional(), stock: z.number().int().min(0).max(1e6).default(0), badge: z.string().max(30).optional(), tags: z.array(z.string()).max(8).default([]), sellerId: z.string().optional() }), req.body);
   const sid = sellerOf(req); if (!sid) throw new HttpError(400, 'No seller profile', 'NO_SELLER');
   const id = rid('p-', 8).toLowerCase();
   await q('INSERT INTO products(id,en,hi,category_id,price,unit,emoji,seller_id,origin,tags,stock,badge) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)', [id, b.en, b.hi || b.en, b.cat, b.price, b.unit, b.emoji || '🧺', sid, b.origin || null, b.tags, b.stock, b.badge || null]);
