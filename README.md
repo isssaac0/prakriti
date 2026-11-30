@@ -64,7 +64,6 @@ prakriti/
 │   │   └── services/       # Business logic (orders, payments, clubs, subs, rewards)
 │   ├── tests/              # Vitest + Supertest integration test suites
 │   └── docker-compose.yml  # Local/production container orchestration
-└── report/                 # Project documentation & SRS template
 ```
 
 ---
