@@ -5,6 +5,7 @@ import { useStore, inr, getStage, useNow, rid, isLive, vaultOf } from '../store'
 import { useI18n } from '../i18n';
 import { Stars, OrderTimeline, LineChart, BarChart, Donut, useReveals, useSellerRating, EcoCounter, RatingBadge } from '../components/ui';
 import { CATS, SELLERS, STAGES, MANDI, FARMERS, CAT_STYLE } from '../data/catalog';
+import { GALLERY } from '../data/gallery';
 
 const Stat = ({ icon, label, value, sub, tone }) => <div className={`kpi ${tone || ''}`}><span className="kpi-i">{icon}</span><small>{label}</small><b>{value}</b>{sub && <em>{sub}</em>}</div>;
 const Card = ({ title, children, right, className = '' }) => <section className={`dcard ${className}`} {...(/olist|scroll-box/.test(className) ? { 'data-lenis-prevent': '' } : {})}><header><h3>{title}</h3>{right}</header>{children}</section>;
@@ -72,9 +73,9 @@ function Seller({ tab }) {
   const { t, lang } = useI18n(); const s = useStore(); const sid = s.user.sellerId; const me = SELLERS.find((x) => x.id === sid);
   const prods = s.products.filter((p) => p.seller === sid); const { rating, count } = useSellerRating(sid);
   const orders = s.orders.filter((o) => o.items.some((i) => i.sellerId === sid)); const rev = orders.reduce((a, o) => a + o.items.filter((i) => i.sellerId === sid).reduce((b, i) => b + i.price * i.qty, 0), 0);
-  const [np, setNp] = useState({ en: '', price: '', unit: 'kg', cat: 'veg', stock: 50 });
+  const [np, setNp] = useState({ en: '', price: '', unit: 'kg', cat: 'veg', stock: 50, emoji: '' });
   const add = () => { if (np.en.trim().length < 3 || !(+np.price > 0)) return s.notify(t('Enter a name and price'), 'err'); const p = CATS.find((c) => c.id === np.cat);
-    s.addProduct({ en: np.en, hi: np.en, cat: np.cat, price: +np.price, unit: np.unit, emoji: p.emoji, seller: sid, origin: `${me.city}, ${me.state}`, tags: [], rating: 4.5, stock: Math.max(0, Math.floor(+np.stock) || 0), badge: 'New', featured: false }); setNp({ ...np, en: '', price: '' }); s.notify(t('Product listed')); };
+    s.addProduct({ en: np.en, hi: np.en, cat: np.cat, price: +np.price, unit: np.unit, emoji: np.emoji || p.emoji, seller: sid, origin: `${me.city}, ${me.state}`, tags: [], rating: 4.5, stock: Math.max(0, Math.floor(+np.stock) || 0), badge: 'New', featured: false }); setNp({ ...np, en: '', price: '', emoji: '' }); s.notify(t('Product listed')); };
   if (tab === 'overview') return (<>
     <div className="kpis"><Stat icon="💰" label={t('Revenue')} value={inr(rev)} tone="good" /><Stat icon="📦" label={t('Orders')} value={orders.length} /><Stat icon="🧺" label={t('Listings')} value={prods.length} /><Stat icon="⭐" label={t('Rating')} value={rating.toFixed(1)} sub={`${count} ${t('reviews')}`} /></div>
     <div className="dgrid"><Card title={t('Revenue (last 6 months, ₹)')}><LineChart data={[18200, 22400, 25100, 31800, 29400, 38600]} labels={['Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov']} /></Card>
@@ -83,6 +84,8 @@ function Seller({ tab }) {
     <td><input className="mini" type="number" value={p.price} onChange={(e) => s.setPrice(p.id, +e.target.value)} /></td><td><div className="qty"><button onClick={() => s.setStock(p.id, p.stock - 10)}>−</button><span>{p.stock}</span><button onClick={() => s.setStock(p.id, p.stock + 10)}>+</button></div></td><td><button className="btn-sm danger" onClick={() => s.removeProduct(p.id)}>{t('Delist')}</button></td></tr>)}</tbody></table></div></Card>
     <Card title={t('Add a listing')}><div className="form-grid"><label>{t('Name')}<input value={np.en} onChange={(e) => setNp({ ...np, en: e.target.value })} placeholder="e.g. Organic Jaggery" /></label><label>{t('Price (₹)')}<input type="number" value={np.price} onChange={(e) => setNp({ ...np, price: e.target.value })} /></label>
       <label>{t('Unit')}<select value={np.unit} onChange={(e) => setNp({ ...np, unit: e.target.value })}>{['kg', '500 g', 'litre', 'dozen', 'pc', 'bunch'].map((u) => <option key={u}>{u}</option>)}</select></label><label>{t('Category')}<select value={np.cat} onChange={(e) => setNp({ ...np, cat: e.target.value })}>{CATS.map((c) => <option key={c.id} value={c.id}>{c.en}</option>)}</select></label><label>{t('Stock')}<input type="number" value={np.stock} onChange={(e) => setNp({ ...np, stock: e.target.value })} /></label></div>
+      <p className="muted small" style={{ marginTop: 14 }}>{t('Cover image')}: <b style={{ fontSize: '1.6rem' }}>{np.emoji || CATS.find((c) => c.id === np.cat)?.emoji}</b> {!np.emoji && <span>({t('default for category — pick one below')})</span>}</p>
+      <div className="gal" data-lenis-prevent>{GALLERY.map((grp) => <div key={grp.g}><small className="muted">{grp.g}</small><div className="gal-row">{grp.items.map((e) => <button type="button" key={e} className={np.emoji === e ? 'on' : ''} aria-pressed={np.emoji === e} onClick={() => setNp({ ...np, emoji: np.emoji === e ? '' : e })}>{e}</button>)}</div></div>)}</div>
       <button className="btn btn-dark" onClick={add}><span className="btn-fill" /><span className="btn-txt">{t('List product')}</span></button></Card></div>);
   if (tab === 'orders') return (<Card title={t('Orders for your products')}><div className="table-wrap"><table><thead><tr><th>{t('Order')}</th><th>{t('Items')}</th><th>{t('City')}</th><th>{t('Status')}</th><th /></tr></thead><tbody>{orders.map((o) => <tr key={o.id}><td><b>{o.id}</b></td><td>{o.items.filter((i) => i.sellerId === sid).map((i) => `${i.name} ×${i.qty}`).join(', ')}</td><td>{o.city}</td><td><StageChip order={o} /></td><td>{getStage(o) < 6 && <button className="btn-sm" onClick={() => s.advanceOrder(o.id)}>{t('Advance stage')}</button>}</td></tr>)}</tbody></table></div></Card>);
   return <ReviewsPanel id={sid} />;

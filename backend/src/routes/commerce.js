@@ -97,6 +97,10 @@ payments.post('/verify', ah(async (req, res) => {
   const b = parse(z.object({ razorpay_order_id: z.string(), razorpay_payment_id: z.string(), razorpay_signature: z.string() }), req.body);
   ok(res, await pay.verifyAndSettle(req.user.id, b));
 }));
+payments.post('/demo-resolve', ah(async (req, res) => {
+  const b = parse(z.object({ razorpay_order_id: z.string(), outcome: z.enum(['success', 'fail']) }), req.body);
+  ok(res, await pay.demoResolve(req.user.id, b.razorpay_order_id, b.outcome));
+}));
 payments.post('/:rzOrderId/cancel', ah(async (req, res) => { // checkout dismissed / failed in the browser: release stock & slots (only transitions CREATED payments)
   const p = (await q('SELECT 1 FROM payments WHERE rz_order_id=$1 AND user_id=$2', [req.params.rzOrderId, req.user.id])).rows[0]; if (!p) throw new HttpError(404, 'Payment not found', 'NOT_FOUND');
   ok(res, { released: !(await pay.settleFailed(req.params.rzOrderId, req.body?.reason || 'Dismissed by customer')).already });
