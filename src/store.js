@@ -80,6 +80,25 @@ export const useStore = create(
           } catch (e) { if (e.status === 401) get().logout(); }
         },
         refreshCatalog: async () => { const d = await guard(() => GET('/bootstrap'), true); if (d.ok !== false) set({ products: d.products, offers: { ...d.offers, ...(get().user?.role === 'farmer' ? get().offers : {}) }, clubs: d.clubs, reviews: d.reviews, sellers: d.sellers || get().sellers, farmers: d.farmers || get().farmers }); },
+        // light status re-check so a seller/farmer sees admin approval without reloading the page
+        syncSession: async () => {
+          const u = get().user; if (!u || !get().token) return;
+          try {
+            const me = await GET('/auth/me'); const was = u.status; const now = me.user.status;
+            if (now !== was || me.user.farmerId !== u.farmerId || me.user.sellerId !== u.sellerId) {
+              set({ user: { ...get().user, ...me.user } });
+              if (was === 'pending' && now === 'active') { await get().refreshUser(); get().notify('Your account has been approved — you can now list products'); }
+            }
+          } catch (e) { if (e.status === 401) get().logout(); }
+        },
+        // background catalogue refresh: same data as refreshCatalog, but only touches state when something actually changed
+        pollCatalog: async () => {
+          const d = await guard(() => GET('/bootstrap'), true); if (d.ok === false) return;
+          const s = get();
+          const next = { products: d.products, offers: { ...d.offers, ...(s.user?.role === 'farmer' ? s.offers : {}) }, clubs: d.clubs, reviews: d.reviews, sellers: d.sellers || s.sellers, farmers: d.farmers || s.farmers };
+          const sig = (o) => JSON.stringify([o.products, o.offers, o.clubs, o.reviews, o.sellers, o.farmers]);
+          if (sig(next) !== sig(s)) set(next);
+        },
         refreshOrders: async () => { if (get().user) { const o = await guard(() => GET('/orders'), true); if (Array.isArray(o)) set({ orders: o }); } },
 
         // ---------- auth ----------

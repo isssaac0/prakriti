@@ -48,6 +48,12 @@ export default function App() {
   const { pathname } = useLocation(); const lang = useStore((s) => s.lang);
   const [ready, setReady] = useState(() => { try { return sessionStorage.getItem('prk-pre') === '1'; } catch { return false; } });
   useEffect(() => { const st = () => useStore.getState(); st().bootstrap(); const id = setInterval(() => { if (st().ready) { st().settleClubs(); st().refreshOrders(); } }, 20000); return () => clearInterval(id); }, []);
+  // keep every open portal in sync: farmer approval status + newly listed products reach other users without a manual reload
+  useEffect(() => {
+    const tick = () => { const st = useStore.getState(); if (!st.ready || document.visibilityState === 'hidden') return; st.pollCatalog(); if (st.user && (st.user.role === 'farmer' || st.user.role === 'seller')) st.syncSession(); };
+    const id = setInterval(tick, 15000); window.addEventListener('focus', tick); document.addEventListener('visibilitychange', tick);
+    return () => { clearInterval(id); window.removeEventListener('focus', tick); document.removeEventListener('visibilitychange', tick); };
+  }, []);
   useEffect(() => { document.documentElement.lang = lang; document.documentElement.classList.toggle('hi', lang === 'hi'); }, [lang]);
   useEffect(() => {
     lenis = new Lenis({ duration: 1.15, easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)), smoothWheel: true, syncTouch: false });
