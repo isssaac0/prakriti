@@ -53,7 +53,17 @@ r.get('/products/:id', ah(async (req, res) => {
 }));
 r.get('/categories', ah(async (_req, res) => ok(res, (await q('SELECT * FROM categories')).rows)));
 r.get('/sellers', ah(async (_req, res) => ok(res, (await q('SELECT * FROM seller_profiles')).rows.map((s) => profile(s, 'seller')))));
+r.get('/sellers/:id', ah(async (req, res) => {
+  const s = (await q('SELECT * FROM seller_profiles WHERE id=$1', [req.params.id])).rows[0];
+  if (!s) throw new HttpError(404, 'Seller not found', 'NOT_FOUND');
+  ok(res, profile(s, 'seller'));
+}));
 r.get('/farmers', ah(async (_req, res) => ok(res, (await q('SELECT * FROM farmer_profiles')).rows.map((s) => profile(s, 'farmer')))));
+r.get('/farmers/:id', ah(async (req, res) => {
+  const f = (await q('SELECT * FROM farmer_profiles WHERE id=$1', [req.params.id])).rows[0];
+  if (!f) throw new HttpError(404, 'Farmer not found', 'NOT_FOUND');
+  ok(res, profile(f, 'farmer'));
+}));
 
 // ---------- seller / admin product management (ownership enforced server-side) ----------
 const canEdit = (user, p) => user.role === 'ADMIN' || (user.role === 'SELLER' && user.seller_id && p.seller_id === user.seller_id);

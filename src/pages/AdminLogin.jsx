@@ -5,7 +5,7 @@ import { useStore } from "../store";
 // Staff-only sign-in. Not linked from the public site; admin accounts can never be self-registered.
 export default function AdminLogin() {
   const nav = useNavigate();
-  const { login, demoLogin, user, config, logout } = useStore();
+  const { login, user, logout } = useStore();
   const [f, setF] = useState({ email: "", pass: "" });
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
@@ -63,17 +63,6 @@ export default function AdminLogin() {
           <span className="btn-fill" />
           <span className="btn-txt">Sign in →</span>
         </button>
-        {config.demo && (
-          <button
-            type="button"
-            className="btn btn-sun wide"
-            disabled={busy}
-            onClick={() => go(demoLogin("admin"))}
-          >
-            <span className="btn-fill" />
-            <span className="btn-txt">⚡ Demo admin login</span>
-          </button>
-        )}
       </form>
     </div>
   );

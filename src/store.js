@@ -48,7 +48,7 @@ export const useStore = create(
       return {
         lang: 'en', token: null, user: null, ready: false, config: { demo: false, razorpay: false },
         cart: [], couponCode: null, coupons: [], offers: {}, myCoupons: [], orders: [], subs: [], clubs: [], memberships: [], vault: {},
-        reviews: [], points: 0, spins: 0, quizDone: false, claimed: [], products: [], users: [], harvests: [], requests: [], ecoSaved: 0,
+        reviews: [], points: 0, spins: 0, quizDone: false, claimed: [], products: [], sellers: [], farmers: [], users: [], harvests: [], requests: [], ecoSaved: 0,
         toast: null, cartOpen: false,
 
         setLang: (lang) => set({ lang }),
@@ -60,7 +60,7 @@ export const useStore = create(
           setToken(get().token);
           const d = await guard(() => GET('/bootstrap'), true);
           if (d.ok === false) { set({ ready: true }); get().notify(d.error, 'err'); return; }
-          set({ products: d.products, offers: d.offers, clubs: d.clubs, reviews: d.reviews, coupons: d.coupons, config: d.config, ready: true });
+          set({ products: d.products, offers: d.offers, clubs: d.clubs, reviews: d.reviews, coupons: d.coupons, sellers: d.sellers || [], farmers: d.farmers || [], config: d.config, ready: true });
           if (get().token) await get().refreshUser();
         },
         // reload everything that belongs to the signed-in user (role-scoped on the server)
@@ -79,7 +79,7 @@ export const useStore = create(
             set(next);
           } catch (e) { if (e.status === 401) get().logout(); }
         },
-        refreshCatalog: async () => { const d = await guard(() => GET('/bootstrap'), true); if (d.ok !== false) set({ products: d.products, offers: { ...d.offers, ...(get().user?.role === 'farmer' ? get().offers : {}) }, clubs: d.clubs, reviews: d.reviews }); },
+        refreshCatalog: async () => { const d = await guard(() => GET('/bootstrap'), true); if (d.ok !== false) set({ products: d.products, offers: { ...d.offers, ...(get().user?.role === 'farmer' ? get().offers : {}) }, clubs: d.clubs, reviews: d.reviews, sellers: d.sellers || get().sellers, farmers: d.farmers || get().farmers }); },
         refreshOrders: async () => { if (get().user) { const o = await guard(() => GET('/orders'), true); if (Array.isArray(o)) set({ orders: o }); } },
 
         // ---------- auth ----------
@@ -96,9 +96,24 @@ export const useStore = create(
         },
         login: async ({ email, password, role }) => guard(async () => get()._session(await post('/auth/login', { email, password, role: role?.toUpperCase() }))),
         // registering never signs the person in — they sign in afterwards
-        register: async ({ name, email, password, role, city }) => guard(async () => { const d = await post('/auth/register', { name, email, password, role: role?.toUpperCase(), city }); return { ok: true, user: d.user }; }),
+        register: async (payload) => guard(async () => {
+          const d = await post('/auth/register', { ...payload, role: payload.role?.toUpperCase() });
+          await get().refreshCatalog();
+          return { ok: true, user: d.user };
+        }),
         demoLogin: async (role) => guard(async () => get()._session(await post('/auth/demo-login', { role: role.toUpperCase() }))),
         logout: () => { setToken(null); set({ token: null, user: null, cart: [], couponCode: null, cartOpen: false, orders: [], subs: [], memberships: [], vault: {}, points: 0, spins: 0, quizDone: false, claimed: [], myCoupons: [], users: [], harvests: [], requests: [], ecoSaved: 0 }); get().refreshCatalog(); },
+        updateProfile: async (payload) => guard(async () => {
+          const d = await patch('/users/me', payload);
+          set({ user: { ...get().user, ...d.user } });
+          await get().refreshCatalog();
+          return { ok: true, user: d.user };
+        }),
+        deleteAccount: async ({ password, confirm }) => guard(async () => {
+          await del('/users/me', { password, confirm });
+          get().logout();
+          return { ok: true };
+        }, true),
 
         // ---------- cart (basket UI state is local; the server re-prices everything at checkout) ----------
         addToCart: (pid, qty = 1, extra = {}) => {

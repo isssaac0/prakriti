@@ -4,7 +4,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { useStore, inr, getStage, useNow, rid, isLive, vaultOf } from '../store';
 import { useI18n } from '../i18n';
 import { Stars, OrderTimeline, LineChart, BarChart, Donut, useReveals, useSellerRating, EcoCounter, RatingBadge } from '../components/ui';
-import { CATS, SELLERS, STAGES, MANDI, FARMERS, CAT_STYLE } from '../data/catalog';
+import { CATS, SELLERS, STAGES, MANDI, FARMERS, CAT_STYLE, CITIES, STATES } from '../data/catalog';
 import { GALLERY } from '../data/gallery';
 
 const Stat = ({ icon, label, value, sub, tone }) => <div className={`kpi ${tone || ''}`}><span className="kpi-i">{icon}</span><small>{label}</small><b>{value}</b>{sub && <em>{sub}</em>}</div>;
@@ -43,7 +43,7 @@ function Customer({ tab }) {
   const spent = mine.reduce((a, o) => a + o.total, 0); const saved = mine.reduce((a, o) => a + o.discount, 0);
   const myMem = s.memberships.filter((m) => m.userId === s.user.id); const vault = vaultOf(s);
   const toReview = [...new Set(mine.filter((o) => getStage(o) >= 6).flatMap((o) => o.items.map(partyId)))];
-  const nameOf = (id) => (id[0] === 'f' ? FARMERS : SELLERS).find((x) => x.id === id)?.name;
+  const nameOf = (id) => ((id[0] === 'f' ? (s.farmers.length ? s.farmers : FARMERS) : (s.sellers.length ? s.sellers : SELLERS)).find((x) => x.id === id)?.name);
   const link = (id) => `/${id[0] === 'f' ? 'farmer' : 'seller'}/${id}`;
   if (tab === 'overview') return (<>
     <div className="kpis"><Stat icon="📦" label={t('Orders')} value={mine.length} /><Stat icon="💸" label={t('Total spent')} value={inr(spent)} /><Stat icon="🎁" label={t('Saved with coupons')} value={inr(saved)} tone="good" /><Stat icon="🌿" label={t('Green points')} value={s.points} sub={`${s.spins} ${t('spins')}`} /></div>
@@ -70,12 +70,14 @@ function Customer({ tab }) {
 
 /* ============ SELLER ============ */
 function Seller({ tab }) {
-  const { t, lang } = useI18n(); const s = useStore(); const sid = s.user.sellerId; const me = SELLERS.find((x) => x.id === sid);
+  const { t, lang } = useI18n(); const s = useStore(); const sid = s.user.sellerId;
+  const me = s.sellers.find((x) => x.id === sid) || SELLERS.find((x) => x.id === sid) || { id: sid, name: s.user.name, city: s.user.city || 'India', state: '' };
+  const origin = [me.city, me.state].filter(Boolean).join(', ') || 'India';
   const prods = s.products.filter((p) => p.seller === sid); const { rating, count } = useSellerRating(sid);
   const orders = s.orders.filter((o) => o.items.some((i) => i.sellerId === sid)); const rev = orders.reduce((a, o) => a + o.items.filter((i) => i.sellerId === sid).reduce((b, i) => b + i.price * i.qty, 0), 0);
   const [np, setNp] = useState({ en: '', price: '', unit: 'kg', cat: 'veg', stock: 50, emoji: '' });
   const add = () => { if (np.en.trim().length < 3 || !(+np.price > 0)) return s.notify(t('Enter a name and price'), 'err'); const p = CATS.find((c) => c.id === np.cat);
-    s.addProduct({ en: np.en, hi: np.en, cat: np.cat, price: +np.price, unit: np.unit, emoji: np.emoji || p.emoji, seller: sid, origin: `${me.city}, ${me.state}`, tags: [], rating: 4.5, stock: Math.max(0, Math.floor(+np.stock) || 0), badge: 'New', featured: false }); setNp({ ...np, en: '', price: '', emoji: '' }); s.notify(t('Product listed')); };
+    s.addProduct({ en: np.en, hi: np.en, cat: np.cat, price: +np.price, unit: np.unit, emoji: np.emoji || p.emoji, seller: sid, origin, tags: [], rating: 4.5, stock: Math.max(0, Math.floor(+np.stock) || 0), badge: 'New', featured: false }); setNp({ ...np, en: '', price: '', emoji: '' }); s.notify(t('Product listed')); };
   if (tab === 'overview') return (<>
     <div className="kpis"><Stat icon="💰" label={t('Revenue')} value={inr(rev)} tone="good" /><Stat icon="📦" label={t('Orders')} value={orders.length} /><Stat icon="🧺" label={t('Listings')} value={prods.length} /><Stat icon="⭐" label={t('Rating')} value={rating.toFixed(1)} sub={`${count} ${t('reviews')}`} /></div>
     <div className="dgrid"><Card title={t('Revenue (last 6 months, ₹)')}><LineChart data={[18200, 22400, 25100, 31800, 29400, 38600]} labels={['Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov']} /></Card>
@@ -93,8 +95,9 @@ function Seller({ tab }) {
 
 /* ============ FARMER ============ */
 function Farmer({ tab }) {
-  const { t, lang } = useI18n(); const s = useStore(); const me = FARMERS.find((f) => f.id === s.user.farmerId) || FARMERS[0];
-  const [h, setH] = useState({ crop: '', qty: '', price: '', loc: `${me.village}, ${me.state}`, status: 'Ready' });
+  const { t, lang } = useI18n(); const s = useStore();
+  const me = s.farmers.find((f) => f.id === s.user.farmerId) || FARMERS.find((f) => f.id === s.user.farmerId) || { id: s.user.farmerId, name: s.user.name, village: s.user.city || 'India', state: '' };
+  const [h, setH] = useState({ crop: '', qty: '', price: '', loc: [me.village, me.state].filter(Boolean).join(', ') || 'India', status: 'Ready' });
   const pend = s.requests.filter((r) => r.status === 'pending'); const acc = s.requests.filter((r) => r.status === 'accepted');
   const myOffers = s.products.filter((p) => s.offers[p.id]?.fid === me.id);
   const direct = s.orders.filter((o) => o.items.some((i) => i.farmerId === me.id)); const { rating, count } = useSellerRating(me.id);
@@ -114,7 +117,7 @@ function Farmer({ tab }) {
   if (tab === 'orders') return (<><Card title={t('Direct orders from customers')}>{direct.length === 0 && <Empty text={t('No direct orders yet — customers buy from you via the Farmer-direct mode.')} />}
     <div className="table-wrap">{direct.length > 0 && <table><thead><tr><th>{t('Order')}</th><th>{t('Buyer')}</th><th>{t('Items (MOQ)')}</th><th>{t('Ship to')}</th><th>{t('Status')}</th><th /></tr></thead><tbody>{direct.map((o) => <tr key={o.id}><td><b>{o.id}</b></td><td>{s.users.find((u) => u.id === o.userId)?.name || s.user.name}</td>
       <td>{mineQty(o).map((i) => `${i.name} × ${i.qty} (MOQ ${i.moq})`).join(', ')}<small className="muted"> · {inr(mineQty(o).reduce((a, i) => a + i.price * i.qty, 0))}</small></td><td>{o.city}</td><td><StageChip order={o} /></td><td>{getStage(o) < 6 && <button className="btn-sm" onClick={() => s.advanceOrder(o.id)}>{t('Advance stage')}</button>}</td></tr>)}</tbody></table>}</div></Card>
-    <Card title={t('Accepted wholesale orders')}>{acc.length === 0 && <Empty text={t('Accept a buyer request to start tracking.')} />}{acc.map((r, i) => { const demo = { id: r.id, live: false, stage: Math.min(6, 2 + i * 2), createdAt: Date.now() }; return <div className="req col" key={r.id}><div><b>{r.buyer}</b><small className="muted"> · {r.crop} · {r.qty} kg · {inr(r.offer * r.qty)}</small></div><OrderTimeline order={demo} /></div>; })}</Card></>);
+    <Card title={t('Accepted wholesale orders')}>{acc.length === 0 && <Empty text={t('Accept a buyer request to start tracking.')} />}{acc.map((r, i) => { const timeline = { id: r.id, live: false, stage: Math.min(6, 2 + i * 2), createdAt: Date.now() }; return <div className="req col" key={r.id}><div><b>{r.buyer}</b><small className="muted"> · {r.crop} · {r.qty} kg · {inr(r.offer * r.qty)}</small></div><OrderTimeline order={timeline} /></div>; })}</Card></>);
   return <ReviewsPanel id={me.id} />;
 }
 
@@ -141,29 +144,214 @@ function Admin({ tab }) {
   return (<div className="dgrid"><Card title={t('Top products (units sold)')}><BarChart data={[142, 128, 117, 96, 88, 71]} labels={top.map((p) => p.emoji)} /></Card><Card title={t('Orders by city')}><BarChart data={[320, 290, 260, 180, 150, 140]} labels={cities.map((c) => c.slice(0, 3))} color="var(--moss)" /></Card></div>);
 }
 
+/* ============ PROFILE & ACCOUNT ============ */
+function DeleteAccountModal({ user, onClose, onConfirm }) {
+  const { t } = useI18n();
+  const [confirmTxt, setConfirmTxt] = useState('');
+  const [password, setPassword] = useState('');
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const submit = async (e) => {
+    e.preventDefault();
+    if (confirmTxt.trim() !== 'DELETE') return setErr(t('Type DELETE in capital letters to confirm'));
+    if (!password) return setErr(t('Enter your current password to verify your identity'));
+    setErr(''); setBusy(true);
+    const r = await onConfirm({ password, confirm: 'DELETE' });
+    setBusy(false);
+    if (r?.ok === false) setErr(r.error || t('Could not delete account'));
+  };
+
+  return (
+    <motion.div className="pay-scrim" data-lenis-prevent initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => !busy && onClose()}>
+      <motion.form className="modal" role="dialog" aria-modal="true" aria-labelledby="del-acc-title" initial={{ y: 36, scale: 0.97, opacity: 0 }} animate={{ y: 0, scale: 1, opacity: 1 }} exit={{ y: 24, opacity: 0 }} transition={{ type: 'spring', damping: 24, stiffness: 260 }} onClick={(e) => e.stopPropagation()} onSubmit={submit}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
+          <span className="chip bad">⚠️ {t('Permanent action')}</span>
+          <button type="button" onClick={onClose} disabled={busy} aria-label={t('Close')} style={{ fontSize: '1.1rem', opacity: 0.65 }}>✕</button>
+        </div>
+        <h3 id="del-acc-title" className="h3" style={{ color: 'var(--chili)' }}>{t('Delete your Prakriti account?')}</h3>
+        <p className="muted small">
+          {t('This will permanently remove your profile, saved addresses, basket, and active listings for')} <b>{user.email}</b>. {t('Any existing order receipts are retained solely for legal and accounting records. This action cannot be undone.')}
+        </p>
+        <label>
+          {t('Type DELETE to confirm')}
+          <input value={confirmTxt} onChange={(e) => setConfirmTxt(e.target.value)} placeholder="DELETE" autoComplete="off" />
+        </label>
+        <label>
+          {t('Current password')}
+          <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="••••••••" autoComplete="current-password" />
+        </label>
+        {err && <p className="hint bad" role="alert" style={{ color: 'var(--chili)', fontWeight: 600 }}>{err}</p>}
+        <div className="row-btns" style={{ justifyContent: 'flex-end', marginTop: 6 }}>
+          <button type="button" className="btn btn-ghost" onClick={onClose} disabled={busy}><span className="btn-fill" /><span className="btn-txt">{t('Keep my account')}</span></button>
+          <button type="submit" className="btn-sm danger" disabled={busy} style={{ padding: '14px 24px', fontSize: '.92rem' }}>
+            {busy ? t('Deleting…') : t('Permanently delete account')}
+          </button>
+        </div>
+      </motion.form>
+    </motion.div>
+  );
+}
+
+function ProfilePanel({ onDeleted }) {
+  const { t } = useI18n();
+  const s = useStore();
+  const u = s.user;
+  const role = u.role;
+  const sellerProf = role === 'seller' ? (s.sellers.find((x) => x.id === u.sellerId) || SELLERS.find((x) => x.id === u.sellerId)) : null;
+  const farmerProf = role === 'farmer' ? (s.farmers.find((x) => x.id === u.farmerId) || FARMERS.find((x) => x.id === u.farmerId)) : null;
+  const yr = new Date().getFullYear();
+
+  const [f, setF] = useState({
+    name: u.name || '',
+    phone: u.phone || '',
+    city: u.city || sellerProf?.city || 'Jalandhar',
+    owner: sellerProf?.owner || u.name || '',
+    village: farmerProf?.village || u.city || '',
+    state: (role === 'farmer' ? farmerProf?.state : sellerProf?.state) || 'Punjab',
+    acres: farmerProf?.acres ? String(farmerProf.acres) : '',
+    crops: farmerProf?.crops || '',
+    since: String((role === 'farmer' ? farmerProf?.since : sellerProf?.since) || yr),
+    bio: (role === 'farmer' ? farmerProf?.bio?.en : sellerProf?.bio?.en) || '',
+  });
+  const [busy, setBusy] = useState(false);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+
+  const save = async (e) => {
+    e.preventDefault();
+    if (f.name.trim().length < 2) return s.notify(t('Name must be at least 2 characters'), 'err');
+    if (f.phone.trim() && !/^[6-9]\d{9}$/.test(f.phone.trim())) return s.notify(t('Enter a valid 10-digit Indian mobile number'), 'err');
+    const payload = { name: f.name.trim(), phone: f.phone.trim() };
+    if (role === 'customer' || role === 'admin') {
+      payload.city = f.city.trim();
+    } else if (role === 'seller') {
+      if (f.owner.trim().length < 2) return s.notify(t('Enter the owner or contact name'), 'err');
+      Object.assign(payload, {
+        owner: f.owner.trim(),
+        city: f.city.trim(),
+        state: f.state,
+        since: Number(f.since) || yr,
+        bio: f.bio.trim(),
+      });
+    } else if (role === 'farmer') {
+      if (f.village.trim().length < 2) return s.notify(t('Enter your village, town or district'), 'err');
+      if (f.acres && !(Number(f.acres) >= 1)) return s.notify(t('Farm size must be at least 1 acre'), 'err');
+      Object.assign(payload, {
+        village: f.village.trim(),
+        city: f.village.trim().split(',')[0].trim(),
+        state: f.state,
+        ...(f.acres ? { acres: Number(f.acres) } : {}),
+        crops: f.crops.trim(),
+        since: Number(f.since) || yr,
+        bio: f.bio.trim(),
+      });
+    }
+    setBusy(true);
+    const r = await s.updateProfile(payload);
+    setBusy(false);
+    if (r?.ok) s.notify(t('Profile updated'));
+  };
+
+  const handleDelete = async (creds) => {
+    const r = await s.deleteAccount(creds);
+    if (r?.ok) {
+      setConfirmOpen(false);
+      s.notify(t('Your account has been deleted'));
+      onDeleted();
+    }
+    return r;
+  };
+
+  return (
+    <div className="dgrid">
+      <Card title={t('Profile details')} className={role === 'admin' ? 'wide' : ''} right={<span className={`chip ${u.status === 'active' ? 'ok' : 'warn'}`}>{t(u.status)}</span>}>
+        <form onSubmit={save}>
+          <div className="form-grid">
+            <label>
+              {t('Email')}
+              <input value={u.email} disabled style={{ opacity: 0.7, cursor: 'not-allowed' }} />
+            </label>
+            <label>
+              {role === 'seller' ? t('Store / Collective name') : role === 'farmer' ? t('Farmer / Farm name') : t('Full name')}
+              <input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} required />
+            </label>
+            <label>
+              {t('Mobile number')}
+              <input inputMode="numeric" maxLength={10} value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} placeholder="9876543210" />
+            </label>
+
+            {(role === 'customer' || role === 'admin') && (
+              <label>
+                {t('City')}
+                <select value={CITIES.some(([c]) => c === f.city) ? f.city : ''} onChange={(e) => e.target.value && setF({ ...f, city: e.target.value })}>
+                  {!CITIES.some(([c]) => c === f.city) && <option value="">{f.city || 'India'}</option>}
+                  {CITIES.map(([c]) => <option key={c} value={c}>{c}</option>)}
+                </select>
+              </label>
+            )}
+
+            {role === 'seller' && <>
+              <label>{t('Owner / Contact name')}<input value={f.owner} onChange={(e) => setF({ ...f, owner: e.target.value })} /></label>
+              <label>{t('City')}<input value={f.city} onChange={(e) => setF({ ...f, city: e.target.value })} /></label>
+              <label>{t('State')}<select value={f.state} onChange={(e) => setF({ ...f, state: e.target.value })}>{STATES.map((st) => <option key={st}>{st}</option>)}</select></label>
+              <label>{t('Operating since')}<input type="number" min="1950" max={yr} value={f.since} onChange={(e) => setF({ ...f, since: e.target.value })} /></label>
+              <label className="span2">{t('About your store')}<textarea rows="3" value={f.bio} onChange={(e) => setF({ ...f, bio: e.target.value })} /></label>
+            </>}
+
+            {role === 'farmer' && <>
+              <label>{t('Village / Town / District')}<input value={f.village} onChange={(e) => setF({ ...f, village: e.target.value })} placeholder="e.g. Phagwara, Kapurthala" /></label>
+              <label>{t('State')}<select value={f.state} onChange={(e) => setF({ ...f, state: e.target.value })}>{STATES.map((st) => <option key={st}>{st}</option>)}</select></label>
+              <label>{t('Farm size (acres)')}<input type="number" min="1" value={f.acres} onChange={(e) => setF({ ...f, acres: e.target.value })} /></label>
+              <label>{t('Organic since (year)')}<input type="number" min="1950" max={yr} value={f.since} onChange={(e) => setF({ ...f, since: e.target.value })} /></label>
+              <label className="span2">{t('Primary organic crops')}<input value={f.crops} onChange={(e) => setF({ ...f, crops: e.target.value })} placeholder="e.g. Wheat, Basmati Rice, Turmeric" /></label>
+              <label className="span2">{t('About your farm')}<textarea rows="3" value={f.bio} onChange={(e) => setF({ ...f, bio: e.target.value })} /></label>
+            </>}
+          </div>
+          <button className="btn btn-dark" type="submit" disabled={busy}><span className="btn-fill" /><span className="btn-txt">{busy ? t('Saving…') : t('Save changes')}</span></button>
+        </form>
+      </Card>
+
+      {role !== 'admin' && (
+        <Card title={t('Account & security')}>
+          <p className="muted small" style={{ marginBottom: 18 }}>
+            {t('Need to leave Prakriti? You can permanently delete your')} {t(role)} {t('account and personal data below.')}
+          </p>
+          <button type="button" className="btn-sm danger" style={{ padding: '12px 20px' }} onClick={() => setConfirmOpen(true)}>
+            {t('Delete my account')}
+          </button>
+        </Card>
+      )}
+
+      <AnimatePresence>
+        {confirmOpen && <DeleteAccountModal user={u} onClose={() => setConfirmOpen(false)} onConfirm={handleDelete} />}
+      </AnimatePresence>
+    </div>
+  );
+}
+
 const TABS = {
-  customer: [['overview', 'Overview', '🏡'], ['orders', 'Orders & Tracking', '📦'], ['subs', 'Subscriptions', '🔁'], ['rewards', 'Rewards & Coupons', '🎁'], ['clubs', 'My Clubs', '🤝']],
-  seller: [['overview', 'Overview', '🏡'], ['products', 'Products & Inventory', '🧺'], ['orders', 'Orders', '📦'], ['reviews', 'Ratings & Reviews', '⭐']],
-  farmer: [['overview', 'Overview', '🏡'], ['crops', 'Harvests & Direct Offers', '🌾'], ['orders', 'Direct Orders', '📦'], ['buyers', 'Wholesale Requests', '🤝'], ['reviews', 'Ratings & Reviews', '⭐']],
-  admin: [['overview', 'Overview', '🏡'], ['users', 'Users', '👥'], ['catalog', 'Sellers & Products', '🏪'], ['orders', 'Orders', '📦'], ['coupons', 'Coupons', '🎟️'], ['analytics', 'Analytics', '📈']],
+  customer: [['overview', 'Overview', '🏡'], ['orders', 'Orders & Tracking', '📦'], ['subs', 'Subscriptions', '🔁'], ['rewards', 'Rewards & Coupons', '🎁'], ['clubs', 'My Clubs', '🤝'], ['profile', 'Profile & Settings', '👤']],
+  seller: [['overview', 'Overview', '🏡'], ['products', 'Products & Inventory', '🧺'], ['orders', 'Orders', '📦'], ['reviews', 'Ratings & Reviews', '⭐'], ['profile', 'Profile & Settings', '👤']],
+  farmer: [['overview', 'Overview', '🏡'], ['crops', 'Harvests & Direct Offers', '🌾'], ['orders', 'Direct Orders', '📦'], ['buyers', 'Wholesale Requests', '🤝'], ['reviews', 'Ratings & Reviews', '⭐'], ['profile', 'Profile & Settings', '👤']],
+  admin: [['overview', 'Overview', '🏡'], ['users', 'Users', '👥'], ['catalog', 'Sellers & Products', '🏪'], ['orders', 'Orders', '📦'], ['coupons', 'Coupons', '🎟️'], ['analytics', 'Analytics', '📈'], ['profile', 'Profile & Settings', '👤']],
 };
 const VIEW = { customer: Customer, seller: Seller, farmer: Farmer, admin: Admin };
 
 export default function Dashboard() {
-  const { t, lang } = useI18n(); const { user, logout, resetDemo } = useStore(); const [tab, setTab] = useState('overview'); const nav = useNavigate();
+  const { t } = useI18n(); const { user, logout } = useStore(); const [tab, setTab] = useState('overview'); const nav = useNavigate();
   if (!user) return <Navigate to="/auth" replace />;
   const View = VIEW[user.role]; const tabs = TABS[user.role];
   return (
     <div className="page wrap dash">
       <aside className="dash-side">
-        <div className="who"><span className="seller-avatar sm">{user.name[0]}</span><div><b>{user.name}</b><small className="mono">{t(user.role)} · {user.city}</small></div></div>
+        <div className="who"><span className="seller-avatar sm">{user.name[0]}</span><div><b>{user.name}</b><small className="mono">{t(user.role)}{user.city ? ` · ${user.city}` : ''}</small></div></div>
         <nav>{tabs.map(([id, label, icon]) => <button key={id} className={tab === id ? 'on' : ''} onClick={() => setTab(id)} data-cursor="hover"><span>{icon}</span>{t(label)}</button>)}</nav>
-        <div className="side-foot"><button className="link" onClick={() => { logout(); nav('/'); }}>{t('Sign out')}</button><button className="link tiny" onClick={resetDemo}>{t('Reset demo data')}</button></div>
+        <div className="side-foot"><button className="link" onClick={() => { logout(); nav('/'); }}>{t('Sign out')}</button></div>
       </aside>
       <main className="dash-main">
         <header className="dash-head"><p className="eyebrow">{t(user.role)} {t('dashboard')}</p><h1 className="h2">{t('Namaste')}, {user.name.split(' ')[0]} 🙏</h1></header>
         {(user.role === 'seller' || user.role === 'farmer') && <RatingBanner id={user.role === 'seller' ? user.sellerId : user.farmerId || 'f1'} />}
-        <AnimatePresence mode="wait"><motion.div key={user.role + tab} initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.3 }}><View tab={tab} /></motion.div></AnimatePresence>
+        <AnimatePresence mode="wait"><motion.div key={user.role + tab} initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.3 }}>{tab === 'profile' ? <ProfilePanel onDeleted={() => nav('/')} /> : <View tab={tab} />}</motion.div></AnimatePresence>
       </main>
     </div>
   );

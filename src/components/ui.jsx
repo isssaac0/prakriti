@@ -83,7 +83,7 @@ export function useSellerRating(id) {
   const base = SELLERS.find((s) => s.id === id) || FARMERS.find((f) => f.id === id);
   const mine = reviews.filter((r) => r.sellerId === id);
   const extra = mine.filter((r) => !/^r\d+$/.test(r.id));
-  const seeded = base ? base.rating * base.count : 0;
+  const seeded = base ? (base.rating || 0) * (base.count || 0) : 0;
   const n = (base?.count || 0) + extra.length;
   const sum = seeded + extra.reduce((a, r) => a + r.rating, 0);
   return { rating: n ? sum / n : 0, count: n, list: mine };
@@ -92,7 +92,10 @@ export function useSellerRating(id) {
 /* compact rating chip, linked to the public profile — shown to buyers AND sellers/farmers */
 export function RatingBadge({ id, link = true, label = true }) {
   const { rating, count } = useSellerRating(id);
-  const isF = id[0] === 'f'; const ent = isF ? FARMERS.find((f) => f.id === id) : SELLERS.find((s) => s.id === id);
+  const sellers = useStore((s) => s.sellers);
+  const farmers = useStore((s) => s.farmers);
+  const isF = id[0] === 'f';
+  const ent = isF ? (farmers.find((f) => f.id === id) || FARMERS.find((f) => f.id === id)) : (sellers.find((s) => s.id === id) || SELLERS.find((s) => s.id === id));
   const inner = <><span className="rb-star">★</span><b>{rating.toFixed(1)}</b><small>({count})</small>{label && <span className="rb-name">{ent?.name}</span>}</>;
   return link ? <Link to={`/${isF ? 'farmer' : 'seller'}/${id}`} className="rbadge" data-cursor="hover" onClick={(e) => e.stopPropagation()}>{inner}</Link> : <span className="rbadge">{inner}</span>;
 }
@@ -100,9 +103,10 @@ export function RatingBadge({ id, link = true, label = true }) {
 export function ProductCard({ p, i = 0, mode = 'retail' }) {
   const { t, lang } = useI18n(); const buyer = useBuyer();
   const add = useStore((s) => s.addToCart); const notify = useStore((s) => s.notify); const offer = useStore((s) => s.offers[p.id]);
+  const farmers = useStore((s) => s.farmers);
   const [c1, c2] = CAT_STYLE[p.cat]; const ref = useRef();
   const direct = mode === 'farmer' && offer?.active; const hasDirect = offer?.active;
-  const farmer = hasDirect ? FARMERS.find((f) => f.id === offer.fid) : null;
+  const farmer = hasDirect ? (farmers.find((f) => f.id === offer.fid) || FARMERS.find((f) => f.id === offer.fid)) : null;
   const tilt = (e) => {
     const el = ref.current; if (!el || window.matchMedia('(pointer: coarse)').matches) return; const r = el.getBoundingClientRect();
     const x = (e.clientX - r.left) / r.width - 0.5, y = (e.clientY - r.top) / r.height - 0.5;
@@ -125,7 +129,7 @@ export function ProductCard({ p, i = 0, mode = 'retail' }) {
       <div className="pcard-body">
         <RatingBadge id={direct ? offer.fid : p.seller} />
         <h3>{buyer ? <Link to={`/product/${p.id}`} data-cursor="hover">{name}</Link> : name}</h3>
-        <p className="muted small">{direct ? `${farmer.village}, ${farmer.state}` : p.origin}</p>
+        <p className="muted small">{direct ? ([farmer?.village, farmer?.state].filter(Boolean).join(', ') || p.origin) : p.origin}</p>
         {direct && <p className="moq-chip">📦 {t('MOQ')} {offer.moq} {p.unit} <span>· {t('save {n}%', { n: Math.round((1 - offer.price / p.price) * 100) })}</span></p>}
         {buyer && !direct && hasDirect && <Link to={`/product/${p.id}`} className="direct-hint" data-cursor="hover">🧑‍🌾 {t('Direct from farmer')} {inr(offer.price)} · {t('MOQ')} {offer.moq}</Link>}
         <div className="pcard-row">
@@ -166,8 +170,8 @@ export function OrderTimeline({ order, onAdvance }) {
         ))}
       </div>
       <div className="tl-foot">
-        <span className="chip">{stage === 6 ? t('Delivered — enjoy your harvest!') : t('Live demo: stages advance every few seconds')}</span>
-        {stage < 6 && onAdvance && <button className="link" data-cursor="hover" onClick={onAdvance}>⚡ {t('Simulate next stage')}</button>}
+        <span className="chip">{stage === 6 ? t('Delivered — enjoy your harvest!') : t('Live order tracking')}</span>
+        {stage < 6 && onAdvance && <button className="link" data-cursor="hover" onClick={onAdvance}>{t('Refresh status')}</button>}
       </div>
     </div>
   );

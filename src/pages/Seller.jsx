@@ -1,22 +1,37 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ProductCard, Stars, Words, useReveals, useSellerRating, useBuyer } from '../components/ui';
-import { useStore, getStage } from '../store';
+import { useStore } from '../store';
 import { useI18n } from '../i18n';
 import { SELLERS, FARMERS } from '../data/catalog';
+import { get as GET } from '../api';
 
 export default function Seller() {
   const { id } = useParams(); const buyer = useBuyer(); const { t, L, lang } = useI18n(); const nav = useNavigate(); const root = useRef();
-  const isF = id[0] === 'f'; const ent = isF ? FARMERS.find((x) => x.id === id) : SELLERS.find((x) => x.id === id);
-  const { user, orders, products, offers, addReview, notify } = useStore();
+  const isF = id[0] === 'f';
+  const { user, orders, products, offers, sellers, farmers, ready, addReview, notify } = useStore();
+  const storeEnt = isF ? farmers.find((x) => x.id === id) : sellers.find((x) => x.id === id);
+  const staticEnt = isF ? FARMERS.find((x) => x.id === id) : SELLERS.find((x) => x.id === id);
+  const [fetched, setFetched] = useState(null);
+  const [loading, setLoading] = useState(false);
+  useEffect(() => {
+    setFetched(null);
+    if (storeEnt || staticEnt) return;
+    let alive = true; setLoading(true);
+    GET(`/${isF ? 'farmers' : 'sellers'}/${id}`).then((d) => alive && setFetched(d)).catch(() => {}).finally(() => alive && setLoading(false));
+    return () => { alive = false; };
+  }, [id, isF, storeEnt, staticEnt]);
+  const ent = storeEnt || fetched || staticEnt;
   const { rating, count, list } = useSellerRating(id);
   const [stars, setStars] = useState(5); const [text, setText] = useState('');
-  useReveals(root, [lang, id]);
-  if (!ent) return <div className="page wrap"><p>Not found.</p></div>;
+  useReveals(root, [lang, id, !!ent]);
+  if (!ent && (!ready || loading)) return <div className="page wrap" style={{ minHeight: '50vh', display: 'grid', placeItems: 'center' }}><div className="spinner" /></div>;
+  if (!ent) return <div className="page wrap"><p>{t('Not found.')}</p></div>;
   const mine = isF ? products.filter((p) => offers[p.id]?.active && offers[p.id].fid === id) : products.filter((p) => p.seller === id);
   const hasBought = user && orders.some((o) => o.userId === user.id && o.items.some((i) => (isF ? i.farmerId === id : i.sellerId === id) && i.stage >= 6));
   const dist = [5, 4, 3, 2, 1].map((n) => ({ n, c: list.filter((r) => r.rating === n).length }));
-  const place = isF ? `${ent.village}, ${ent.state}` : `${ent.city}, ${ent.state}`;
+  const place = isF ? [ent.village || ent.city, ent.state].filter(Boolean).join(', ') || 'India' : [ent.city, ent.state].filter(Boolean).join(', ') || 'India';
+  const bio = ent.bio?.en || ent.bio?.hi ? L(ent.bio) : isF ? `${t('Organic farmer')}${ent.crops ? ` · ${ent.crops}` : ''}` : t('Verified organic seller on Prakriti.');
   const submit = async () => {
     if (!user) return nav('/auth?next=' + (isF ? '/farmer/' : '/seller/') + id);
     if (text.trim().length < 8) return notify(t('Please write a few more words'), 'err');
@@ -25,13 +40,13 @@ export default function Seller() {
   };
   return (
     <div ref={root} className="page wrap">
-      <section className="seller-hero" style={{ '--hue': ent.hue }}>
+      <section className="seller-hero" style={{ '--hue': ent.hue || (isF ? '#E0B050' : '#8DBE6E') }}>
         <div className="seller-avatar">{ent.name[0]}</div>
         <div>
-          <p className="eyebrow">{isF ? `🧑‍🌾 ${t('Verified farmer')}` : `🏪 ${t('Verified seller')}`} · {t('since')} {ent.since}</p>
+          <p className="eyebrow">{isF ? `🧑‍🌾 ${t('Verified farmer')}` : `🏪 ${t('Verified seller')}`}{ent.since ? ` · ${t('since')} ${ent.since}` : ''}</p>
           <Words as="h1" className="h1" text={ent.name} />
-          <p className="mono">📍 {place}{isF ? ` · ${ent.acres} ${t('acres')}` : ` · ${ent.owner}`}</p>
-          <p className="lead">{L(ent.bio)}</p>
+          <p className="mono">📍 {place}{isF ? `${ent.acres ? ` · ${ent.acres} ${t('acres')}` : ''}${ent.crops ? ` · ${ent.crops}` : ''}` : ent.owner ? ` · ${ent.owner}` : ''}</p>
+          <p className="lead">{bio}</p>
         </div>
         <div className="seller-score"><b>{rating.toFixed(1)}</b><Stars value={rating} size={22} /><small>{count} {t('reviews')}</small></div>
       </section>

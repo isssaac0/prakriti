@@ -10,7 +10,7 @@ const SEG = 360 / WHEEL.length; const R = 150;
 const pt = (a, r) => [R + r * Math.sin((a * Math.PI) / 180), R - r * Math.cos((a * Math.PI) / 180)];
 
 function Wheel() {
-  const { t } = useI18n(); const nav = useNavigate(); const ref = useRef(); const { user, spins, spinWheel, devGrantSpin, refreshRewards, demo, notify } = useStore((s) => ({ user: s.user, spins: s.spins, spinWheel: s.spinWheel, devGrantSpin: s.devGrantSpin, refreshRewards: s.refreshRewards, demo: s.config.demo, notify: s.notify }));
+  const { t } = useI18n(); const nav = useNavigate(); const ref = useRef(); const { user, spins, spinWheel, refreshRewards, notify } = useStore((s) => ({ user: s.user, spins: s.spins, spinWheel: s.spinWheel, refreshRewards: s.refreshRewards, notify: s.notify }));
   const [busy, setBusy] = useState(false); const [res, setRes] = useState(null); const [boom, setBoom] = useState(0);
   const spin = async () => {
     if (!user) return nav('/auth?next=/rewards'); if (spins < 1 || busy) return;
@@ -41,7 +41,6 @@ function Wheel() {
         <p className="mono">{t('Spins available')}: <b>{spins}</b></p>
         <button className="btn btn-sun" onClick={spin} disabled={busy || (user && spins < 1)} data-cursor="hover"><span className="btn-fill" /><span className="btn-txt">{busy ? t('Spinning…') : spins > 0 || !user ? t('SPIN THE WHEEL') : t('Spend ₹1,000+ to unlock')}</span></button>
         {res && <div className={`win ${res.type === 'none' ? 'none' : ''}`}>{res.type === 'none' ? t('So close! Better luck next time.') : <>🎉 {t('You won')} <b>{res.label}</b>{res.code && <> — {t('code')} <code>{res.code}</code> {t('added to your coupons')}</>}</>}</div>}
-        {demo && user && <button className="link tiny" onClick={async () => { await devGrantSpin(); notify(t('Demo: 1 spin unlocked')); }}>{t('Demo: unlock a spin instantly')}</button>}
         <small className="muted">{t('Place an order of ₹1,000 or more to earn a spin.')}</small>
       </div>
     </div>

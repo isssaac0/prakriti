@@ -37,7 +37,7 @@ function RefundModal({ m, club, onClose, onRefund }) {
 
 export default function Clubs() {
   const { t, lang, L } = useI18n(); const nav = useNavigate(); const root = useRef(); const now = useNow(30000);
-  const { clubs, products, memberships, joinClub, refundMembership, settleClubs, fastForwardClub, user, notify, addToCart, createClub, setCartOpen, vault, demo } = useStore((x) => ({ clubs: x.clubs, products: x.products, memberships: x.memberships, joinClub: x.joinClub, refundMembership: x.refundMembership, settleClubs: x.settleClubs, fastForwardClub: x.fastForwardClub, user: x.user, notify: x.notify, addToCart: x.addToCart, createClub: x.createClub, setCartOpen: x.setCartOpen, vault: vaultOf(x), demo: x.config.demo }), shallow);
+  const { clubs, products, memberships, joinClub, refundMembership, settleClubs, user, notify, addToCart, createClub, setCartOpen, vault } = useStore((x) => ({ clubs: x.clubs, products: x.products, memberships: x.memberships, joinClub: x.joinClub, refundMembership: x.refundMembership, settleClubs: x.settleClubs, user: x.user, notify: x.notify, addToCart: x.addToCart, createClub: x.createClub, setCartOpen: x.setCartOpen, vault: vaultOf(x) }), shallow);
   const [open, setOpen] = useState(false); const [boom, setBoom] = useState(0); const [refundFor, setRefundFor] = useState(null);
   const [f, setF] = useState({ pid: 'atta', area: '', target: 20, price: 55 });
   useReveals(root, [lang]);
@@ -93,7 +93,6 @@ export default function Clubs() {
                     ? <button className="btn btn-ghost" disabled><span className="btn-fill" /><span className="btn-txt">{failed ? t('Closed — did not fill') : ended ? t('Closed') : t('Club full')}</span></button>
                     : <button className="btn btn-dark" onClick={() => startJoin(c)} data-cursor="hover"><span className="btn-fill" /><span className="btn-txt">{t('Join Food Club')} · {inr(c.price)}</span></button>)}
                 </div>
-                {demo && live && m.status === 'active' && !ended && <button className="link tiny" onClick={async () => { await fastForwardClub(c.id); notify(t('Deadline reached — club closed')); }}>⏩ {t('Demo: jump to the deadline')}</button>}
               </div>
             </motion.article>
           );

@@ -169,7 +169,7 @@ export function Footer() {
           <div><h4>{t('Contact')}</h4><span>hello@prakriti.in</span><span>+91 98765 43210</span><span>Lovely Professional University, Phagwara, Punjab 144411</span></div>
         </div>
       </div>
-      <div className="foot-base"><span>© 2026 Prakriti. {t('A capstone project — demo payments only.')}</span><span>{t('Made with care in India')} 🇮🇳</span></div>
+      <div className="foot-base"><span>© 2026 Prakriti. {t('Farm-direct organic marketplace.')}</span><span>{t('Made with care in India')} 🇮🇳</span></div>
     </footer>
   );
 }
