@@ -187,6 +187,13 @@ label.err input{border-color:var(--chili)}label em{color:var(--chili);font-style
 .pay-state{flex:1;display:grid;place-content:center;text-align:center;gap:10px;justify-items:center}.spinner{width:56px;height:56px;border:5px solid #e2e9f4;border-top-color:#3395FF;border-radius:50%;animation:spin .8s linear infinite}
 .tick,.cross{width:84px}.tick circle,.cross circle{fill:none;stroke-width:3;stroke-dasharray:151;stroke-dashoffset:151;animation:dr .7s forwards}.tick circle{stroke:#1fa855}.cross circle{stroke:#e5484d}.tick path,.cross path{fill:none;stroke-width:4;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:50;stroke-dashoffset:50;animation:dr .5s .5s forwards}.tick path{stroke:#1fa855}.cross path{stroke:#e5484d}@keyframes dr{to{stroke-dashoffset:0}}.pay-actions{display:grid;gap:10px;margin-top:10px}
 .modal{background:var(--paper);padding:30px;border-radius:30px;width:min(520px,100%);display:grid;gap:14px}.modal .h3{margin:0}
+.loc-picker{display:grid;gap:10px;margin:8px 0 14px}
+.loc-bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.loc-panel{background:var(--cream);border:1.5px solid var(--line);border-radius:20px;padding:12px;display:grid;gap:10px}
+.loc-search{display:flex;gap:8px}.loc-search input{padding:10px 14px;border-radius:12px}
+.loc-results{display:grid;gap:4px;max-height:140px;overflow-y:auto;background:var(--paper);border-radius:12px;padding:6px;border:1px solid var(--line)}
+.loc-results button{text-align:left;padding:8px 10px;border-radius:8px;font-size:.82rem;transition:.2s}.loc-results button:hover{background:#EEF6E6}
+.loc-map{width:100%;height:240px;border-radius:14px;overflow:hidden;border:1.5px solid var(--line);z-index:1}
 
 /* clubs */
 .how{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-bottom:36px}.how div{display:flex;gap:14px;align-items:center;padding:18px 22px;background:var(--paper);border-radius:99px;font-weight:600;border:1px solid var(--line)}.how b{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:var(--sun);flex-shrink:0}

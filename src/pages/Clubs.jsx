@@ -5,6 +5,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { useStore, inr, useNow, isLive, vaultOf } from '../store';
 import { useI18n } from '../i18n';
 import { Words, Confetti, useReveals } from '../components/ui';
+import LocationPicker from '../components/LocationPicker';
 import { CAT_STYLE } from '../data/catalog';
 
 const fmtDate = (ts) => new Date(ts).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
@@ -105,6 +106,7 @@ export default function Clubs() {
             <h3 className="h3">{t('Start a Food Club')}</h3>
             <label>{t('Product')}<select value={f.pid} onChange={(e) => setF({ ...f, pid: e.target.value, price: Math.round(products.find((x) => x.id === e.target.value).price * 0.85) })}>{products.map((p) => <option key={p.id} value={p.id}>{p.emoji} {lang === 'hi' ? p.hi : p.en} — {inr(p.price)}</option>)}</select></label>
             <label>{t('Your locality')}<input value={f.area} onChange={(e) => setF({ ...f, area: e.target.value })} placeholder="Model Town, Jalandhar" /></label>
+            <LocationPicker label={t('Pick locality on map')} onSelect={(loc) => setF((x) => ({ ...x, area: `${loc.locality || loc.city}, ${loc.state}` }))} />
             <div className="row2"><label>{t('Members needed')}<input type="number" min="5" max="200" value={f.target} onChange={(e) => setF({ ...f, target: e.target.value })} /></label><label>{t('Club price (₹)')}<input type="number" value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} /></label></div>
             <p className="muted small">{t('The club stays open for 7 days. As host you pay the club price to take the first place.')}</p>
             <div className="row-btns"><button className="btn btn-dark" onClick={create}><span className="btn-fill" /><span className="btn-txt">{t('Create club')}</span></button><button className="link" onClick={() => setOpen(false)}>{t('Cancel')}</button></div>

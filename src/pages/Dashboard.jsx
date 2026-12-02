@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { useStore, inr, getStage, useNow, rid, isLive, vaultOf } from '../store';
 import { useI18n } from '../i18n';
 import { Stars, OrderTimeline, LineChart, BarChart, Donut, useReveals, useSellerRating, EcoCounter, RatingBadge } from '../components/ui';
+import LocationPicker from '../components/LocationPicker';
 import { CATS, SELLERS, STAGES, MANDI, FARMERS, CAT_STYLE, CITIES, STATES } from '../data/catalog';
 import { GALLERY } from '../data/gallery';
 
@@ -111,7 +112,9 @@ function Farmer({ tab }) {
       <td><input className="mini" type="number" value={o.price} onChange={(e) => s.setOffer(p.id, { price: Math.max(1, +e.target.value) })} /></td><td><input className="mini" type="number" value={o.moq} onChange={(e) => s.setOffer(p.id, { moq: Math.max(1, +e.target.value) })} /></td>
       <td><button className={`btn-sm ${o.active ? 'sun' : ''}`} onClick={() => s.setOffer(p.id, { active: !o.active })}>{o.active ? t('Live') : t('Paused')}</button></td></tr>; })}</tbody></table></div></Card>
     <Card title={t('My harvests')}><div className="table-wrap"><table><thead><tr><th>{t('Crop')}</th><th>{t('Quantity')}</th><th>{t('Price / kg')}</th><th>{t('Status')}</th></tr></thead><tbody>{s.harvests.map((x) => <tr key={x.id}><td><b>{x.crop}</b></td><td>{x.qty.toLocaleString('en-IN')} kg</td><td>{inr(x.price)}</td><td><span className={`chip ${x.status === 'Ready' ? 'ok' : 'warn'}`}>{t(x.status)}</span></td></tr>)}</tbody></table></div></Card>
-    <Card title={t('List a new harvest')}><div className="form-grid"><label>{t('Crop')}<input value={h.crop} onChange={(e) => setH({ ...h, crop: e.target.value })} placeholder="e.g. Basmati Paddy" /></label><label>{t('Quantity (kg)')}<input type="number" value={h.qty} onChange={(e) => setH({ ...h, qty: e.target.value })} /></label><label>{t('Price / kg (₹)')}<input type="number" value={h.price} onChange={(e) => setH({ ...h, price: e.target.value })} /></label><label>{t('Status')}<select value={h.status} onChange={(e) => setH({ ...h, status: e.target.value })}><option>Ready</option><option>Harvesting</option></select></label></div><button className="btn btn-dark" onClick={add}><span className="btn-fill" /><span className="btn-txt">{t('Publish to buyers')}</span></button></Card></div>);
+    <Card title={t('List a new harvest')}><div className="form-grid"><label>{t('Crop')}<input value={h.crop} onChange={(e) => setH({ ...h, crop: e.target.value })} placeholder="e.g. Basmati Paddy" /></label><label>{t('Quantity (kg)')}<input type="number" value={h.qty} onChange={(e) => setH({ ...h, qty: e.target.value })} /></label><label>{t('Price / kg (₹)')}<input type="number" value={h.price} onChange={(e) => setH({ ...h, price: e.target.value })} /></label><label>{t('Status')}<select value={h.status} onChange={(e) => setH({ ...h, status: e.target.value })}><option>Ready</option><option>Harvesting</option></select></label><label className="span2">{t('Harvest location')}<input value={h.loc} onChange={(e) => setH({ ...h, loc: e.target.value })} placeholder="e.g. Phagwara, Punjab" /></label></div>
+      <LocationPicker label={t('Pick harvest location on map')} onSelect={(loc) => setH((x) => ({ ...x, loc: `${loc.locality || loc.city}, ${loc.state}` }))} />
+      <button className="btn btn-dark" onClick={add}><span className="btn-fill" /><span className="btn-txt">{t('Publish to buyers')}</span></button></Card></div>);
   if (tab === 'buyers') return (<Card title={t('Wholesale requests')}>{s.requests.map((r) => <div className="req" key={r.id}><div><b>{r.buyer}</b><small className="muted"> · {r.city}</small><p>{r.crop} · {r.qty} kg · {t('offer')} <b>{inr(r.offer)}/kg</b> = {inr(r.offer * r.qty)}</p></div>
     {r.status === 'pending' ? <div className="row-btns"><button className="btn-sm sun" onClick={() => { s.respondRequest(r.id, 'accepted'); s.notify(t('Request accepted')); }}>{t('Accept')}</button><button className="btn-sm danger" onClick={() => s.respondRequest(r.id, 'declined')}>{t('Decline')}</button></div> : <span className={`chip ${r.status === 'accepted' ? 'ok' : 'bad'}`}>{t(r.status)}</span>}</div>)}</Card>);
   if (tab === 'orders') return (<><Card title={t('Direct orders from customers')}>{direct.length === 0 && <Empty text={t('No direct orders yet — customers buy from you via the Farmer-direct mode.')} />}
@@ -266,6 +269,13 @@ function ProfilePanel({ onDeleted }) {
     <div className="dgrid">
       <Card title={t('Profile details')} className={role === 'admin' ? 'wide' : ''} right={<span className={`chip ${u.status === 'active' ? 'ok' : 'warn'}`}>{t(u.status)}</span>}>
         <form onSubmit={save}>
+          <LocationPicker
+            label={t('Pick location on map')}
+            onSelect={(loc) => {
+              if (role === 'farmer') setF((p) => ({ ...p, village: loc.locality || loc.village || p.village, state: loc.state || p.state }));
+              else setF((p) => ({ ...p, city: loc.city || p.city, state: loc.state || p.state }));
+            }}
+          />
           <div className="form-grid">
             <label>
               {t('Email')}
@@ -282,11 +292,9 @@ function ProfilePanel({ onDeleted }) {
 
             {(role === 'customer' || role === 'admin') && (
               <label>
-                {t('City')}
-                <select value={CITIES.some(([c]) => c === f.city) ? f.city : ''} onChange={(e) => e.target.value && setF({ ...f, city: e.target.value })}>
-                  {!CITIES.some(([c]) => c === f.city) && <option value="">{f.city || 'India'}</option>}
-                  {CITIES.map(([c]) => <option key={c} value={c}>{c}</option>)}
-                </select>
+                {t('City / Town')}
+                <input list="in-cities-prof" value={f.city} onChange={(e) => setF({ ...f, city: e.target.value })} placeholder="e.g. Jalandhar, Pune, Guwahati" />
+                <datalist id="in-cities-prof">{CITIES.map(([c]) => <option key={c} value={c} />)}</datalist>
               </label>
             )}
 

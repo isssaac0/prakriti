@@ -3,12 +3,18 @@ import bcrypt from 'bcryptjs';
 import crypto from 'node:crypto';
 import { z } from 'zod';
 import { q, tx } from '../db.js';
-import { ah, ok, parse, HttpError, signToken, auth, rid } from '../lib.js';
+import { ah, ok, parse, HttpError, signToken, auth, rid, normalizeIndiaState } from '../lib.js';
 import { config } from '../config.js';
 
 export const r = Router();
 const pwd = z.string().min(8, 'Password must be at least 8 characters').max(72).refine((p) => /[A-Za-z]/.test(p) && /\d/.test(p), 'Password needs a letter and a number');
 const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
+const OptIndiaState = z.string().trim().max(60).optional().transform((s, ctx) => {
+  if (!s) return undefined;
+  const norm = normalizeIndiaState(s);
+  if (!norm) ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Prakriti serves India only — select a valid Indian state or union territory' });
+  return norm;
+});
 const DUMMY = bcrypt.hashSync('not-a-real-password', 10); // equalises timing for unknown emails
 const pub = (u) => ({ id: u.id, name: u.name, email: u.email, role: u.role.toLowerCase(), city: u.city, phone: u.phone, status: u.status, emailVerified: u.email_verified, sellerId: u.seller_id || undefined, farmerId: u.farmer_id || undefined });
 const load = async (id) => (await q('SELECT u.*,(SELECT id FROM seller_profiles WHERE user_id=u.id) seller_id,(SELECT id FROM farmer_profiles WHERE user_id=u.id) farmer_id FROM users u WHERE u.id=$1', [id])).rows[0];
@@ -22,7 +28,7 @@ r.post('/register', ah(async (req, res) => {
     role: z.enum(['CUSTOMER', 'SELLER', 'FARMER']).default('CUSTOMER'),
     city: z.string().trim().max(60).optional(),
     phone: z.string().trim().regex(/^[6-9]\d{9}$/, 'Enter a valid 10-digit Indian mobile number').optional().or(z.literal('')),
-    state: z.string().trim().max(60).optional(),
+    state: OptIndiaState,
     village: z.string().trim().max(80).optional(),
     acres: z.coerce.number().int().min(1).max(50000).optional(),
     crops: z.string().trim().max(200).optional(),
@@ -111,7 +117,7 @@ users.patch('/me', ah(async (req, res) => {
     phone: z.string().trim().regex(/^[6-9]\d{9}$/, 'Enter a valid 10-digit Indian mobile number').optional().or(z.literal('')),
     owner: z.string().trim().min(2).max(80).optional(),
     village: z.string().trim().min(2).max(80).optional(),
-    state: z.string().trim().max(60).optional(),
+    state: OptIndiaState,
     acres: z.coerce.number().int().min(1).max(50000).optional(),
     crops: z.string().trim().max(200).optional(),
     since: z.coerce.number().int().min(1950).max(yr).optional(),
@@ -206,7 +212,18 @@ users.delete('/me', ah(async (req, res) => {
 }));
 users.get('/me/addresses', ah(async (req, res) => ok(res, (await q('SELECT id,name,phone,line,city,state,pin FROM addresses WHERE user_id=$1 ORDER BY created_at DESC', [req.user.id])).rows)));
 users.post('/me/addresses', ah(async (req, res) => {
-  const b = parse(z.object({ name: z.string().trim().min(2), phone: z.string().regex(/^[6-9]\d{9}$/), line: z.string().trim().min(6), city: z.string().min(2), state: z.string().min(2), pin: z.string().regex(/^[1-9]\d{5}$/) }), req.body);
+  const b = parse(z.object({
+    name: z.string().trim().min(2),
+    phone: z.string().regex(/^[6-9]\d{9}$/, 'Enter a valid 10-digit Indian mobile number'),
+    line: z.string().trim().min(6),
+    city: z.string().trim().min(2),
+    state: z.string().trim().min(2).transform((s, ctx) => {
+      const n = normalizeIndiaState(s);
+      if (!n) ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Prakriti serves India only — select a valid Indian state or union territory' });
+      return n;
+    }),
+    pin: z.string().regex(/^[1-9]\d{5}$/, 'Enter a valid 6-digit Indian PIN code'),
+  }), req.body);
   const a = (await q('INSERT INTO addresses(user_id,name,phone,line,city,state,pin) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id', [req.user.id, b.name, b.phone, b.line, b.city, b.state, b.pin])).rows[0];
   ok(res, { id: a.id }, 201);
 }));

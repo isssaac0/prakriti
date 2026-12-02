@@ -4,6 +4,7 @@ import { motion } from 'framer-motion';
 import { useStore } from '../store';
 import { useI18n } from '../i18n';
 import { Words } from '../components/ui';
+import LocationPicker from '../components/LocationPicker';
 import { CITIES, STATES } from '../data/catalog';
 
 const ROLES = [
@@ -102,21 +103,24 @@ export default function Auth() {
 
         {mode === 'up' && role === 'customer' && <>
           {fld('name', 'Full name', { placeholder: 'Aarav Sharma' })}
+          <LocationPicker label={t('Pick city on map')} onSelect={(loc) => setF((p) => ({ ...p, city: loc.city || p.city, state: loc.state || p.state }))} />
           <div className="row2">
-            <label>{t('City')}<select value={f.city} onChange={(e) => onCity(e.target.value)}>{CITIES.map(([c]) => <option key={c}>{c}</option>)}</select></label>
+            <label>{t('City / Town')}<input list="in-cities-auth" value={f.city} onChange={(e) => onCity(e.target.value)} placeholder="e.g. Jalandhar, Kochi, Shillong" /></label>
             {fld('phone', 'Mobile number (optional)', { inputMode: 'numeric', maxLength: 10, placeholder: '9876543210' })}
           </div>
+          <datalist id="in-cities-auth">{CITIES.map(([c]) => <option key={c} value={c} />)}</datalist>
         </>}
 
         {mode === 'up' && role === 'farmer' && <>
           {fld('name', 'Farmer / Farm name', { placeholder: 'e.g. Gurmeet Singh' })}
           {fld('phone', 'Mobile number', { inputMode: 'numeric', maxLength: 10, placeholder: '9876543210' })}
           <p className="mono" style={{ marginTop: 4 }}>{t('Farm location')}</p>
+          <LocationPicker label={t('Pick farm location on map')} onSelect={(loc) => setF((p) => ({ ...p, village: loc.village || p.village, city: loc.city || p.city, state: loc.state || p.state }))} />
           <div className="row2">
             {fld('village', 'Village / Town / Tehsil', { placeholder: 'e.g. Phagwara' })}
             {fld('city', 'District / City', { placeholder: 'e.g. Kapurthala' })}
           </div>
-          <label className={err.state ? 'err' : ''}>{t('State')}
+          <label className={err.state ? 'err' : ''}>{t('State / UT')}
             <select value={f.state} onChange={(e) => setF({ ...f, state: e.target.value })}>{STATES.map((s) => <option key={s}>{s}</option>)}</select>
             {err.state && <em>{t(err.state)}</em>}
           </label>
@@ -137,9 +141,10 @@ export default function Auth() {
             {fld('owner', 'Owner / Contact name', { placeholder: 'e.g. Harpreet Kaur' })}
             {fld('phone', 'Mobile number', { inputMode: 'numeric', maxLength: 10, placeholder: '9876543210' })}
           </div>
+          <LocationPicker label={t('Pick store location on map')} onSelect={(loc) => setF((p) => ({ ...p, city: loc.city || p.city, state: loc.state || p.state }))} />
           <div className="row2">
-            {fld('city', 'City', { placeholder: 'e.g. Jalandhar' })}
-            <label>{t('State')}<select value={f.state} onChange={(e) => setF({ ...f, state: e.target.value })}>{STATES.map((s) => <option key={s}>{s}</option>)}</select></label>
+            {fld('city', 'City / Town', { placeholder: 'e.g. Jalandhar' })}
+            <label>{t('State / UT')}<select value={f.state} onChange={(e) => setF({ ...f, state: e.target.value })}>{STATES.map((s) => <option key={s}>{s}</option>)}</select></label>
           </div>
           <label>{t('About your store (optional)')}
             <textarea rows="2" value={f.bio} onChange={(e) => setF({ ...f, bio: e.target.value })} placeholder={t('Describe your produce, sourcing, and organic standards…')} />

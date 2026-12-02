@@ -11,6 +11,29 @@ export const parse = (schema, data) => schema.parse(data);
 export const money = (n) => Math.round(n * 100) / 100;
 export const rid = (p, len = 6) => p + Math.random().toString(36).slice(2, 2 + len).toUpperCase();
 
+export const INDIA_STATES = [
+  'Andhra Pradesh', 'Arunachal Pradesh', 'Assam', 'Bihar', 'Chhattisgarh', 'Goa', 'Gujarat', 'Haryana',
+  'Himachal Pradesh', 'Jharkhand', 'Karnataka', 'Kerala', 'Madhya Pradesh', 'Maharashtra', 'Manipur',
+  'Meghalaya', 'Mizoram', 'Nagaland', 'Odisha', 'Punjab', 'Rajasthan', 'Sikkim', 'Tamil Nadu',
+  'Telangana', 'Tripura', 'Uttar Pradesh', 'Uttarakhand', 'West Bengal',
+  'Andaman and Nicobar Islands', 'Chandigarh', 'Dadra and Nagar Haveli and Daman and Diu',
+  'Delhi', 'Jammu and Kashmir', 'Ladakh', 'Lakshadweep', 'Puducherry',
+];
+const STATE_ALIASES = {
+  'nct of delhi': 'Delhi',
+  'new delhi': 'Delhi',
+  'jammu & kashmir': 'Jammu and Kashmir',
+  'andaman & nicobar islands': 'Andaman and Nicobar Islands',
+  'dadra & nagar haveli and daman & diu': 'Dadra and Nagar Haveli and Daman and Diu',
+  'daman and diu': 'Dadra and Nagar Haveli and Daman and Diu',
+  'dadra and nagar haveli': 'Dadra and Nagar Haveli and Daman and Diu',
+  'pondicherry': 'Puducherry',
+  'orissa': 'Odisha',
+  'uttaranchal': 'Uttarakhand',
+};
+const STATE_MAP = new Map([...INDIA_STATES.map((s) => [s.toLowerCase(), s]), ...Object.entries(STATE_ALIASES)]);
+export const normalizeIndiaState = (raw) => STATE_MAP.get(String(raw || '').trim().toLowerCase()) || null;
+
 export const signToken = (u) => jwt.sign({ sub: u.id, role: u.role }, config.jwtSecret, { expiresIn: config.jwtExpires });
 
 /** Authenticates the bearer token and loads the CURRENT user row (role/status always come from the DB, never from the token). */

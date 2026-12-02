@@ -573,5 +573,22 @@ export const HI = {
  "Permanently delete account": "खाता स्थायी रूप से हटाएँ",
  "Type DELETE to confirm": "पुष्टि के लिए DELETE लिखें",
  "Current password": "वर्तमान पासवर्ड",
- "Your account has been deleted": "आपका खाता हटा दिया गया है"
+ "Your account has been deleted": "आपका खाता हटा दिया गया है",
+ "Delivering pan-India across all 28 states & 8 UTs": "भारत के सभी 28 राज्यों और 8 केंद्र शासित प्रदेशों में डिलीवरी",
+ "Select location on map": "नक़्शे पर स्थान चुनें",
+ "Hide map": "नक़्शा छिपाएँ",
+ "Use my GPS": "मेरा GPS उपयोग करें",
+ "Looking up address…": "पता खोजा जा रहा है…",
+ "Search city, village, landmark or PIN in India…": "भारत में शहर, गाँव, इलाक़ा या पिन कोड खोजें…",
+ "Search": "खोजें",
+ "Prakriti serves India only — please select a location inside India.": "प्रकृति केवल भारत में सेवा देता है — कृपया भारत के भीतर का स्थान चुनें।",
+ "Pick delivery location on map": "नक़्शे पर डिलीवरी का स्थान चुनें",
+ "Pick farm location on map": "नक़्शे पर खेत का स्थान चुनें",
+ "Pick store location on map": "नक़्शे पर स्टोर का स्थान चुनें",
+ "Pick locality on map": "नक़्शे पर इलाक़ा चुनें",
+ "Pick location on map": "नक़्शे पर स्थान चुनें",
+ "Pick harvest location on map": "नक़्शे पर फ़सल का स्थान चुनें",
+ "State / UT": "राज्य / केंद्र शासित प्रदेश",
+ "City / Town / Village": "शहर / कस्बा / गाँव",
+ "City / Town": "शहर / कस्बा"
 };

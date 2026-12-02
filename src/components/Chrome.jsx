@@ -95,7 +95,7 @@ export function Nav() {
                 </motion.li>
               ))}
             </ul>
-            <div className="menu-foot"><span>{t('Delivering to 120+ cities across India')}</span><span>Jalandhar · Delhi · Mumbai · Bengaluru · Kolkata</span></div>
+            <div className="menu-foot"><span>{t('Delivering pan-India across all 28 states & 8 UTs')}</span><span>Jalandhar · Delhi · Mumbai · Bengaluru · Kolkata</span></div>
           </motion.div>
         )}
       </AnimatePresence>
