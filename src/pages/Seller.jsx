@@ -9,21 +9,22 @@ import { get as GET } from '../api';
 export default function Seller() {
   const { id } = useParams(); const buyer = useBuyer(); const { t, L, lang } = useI18n(); const nav = useNavigate(); const root = useRef();
   const isF = id[0] === 'f';
-  const { user, orders, products, offers, sellers, farmers, ready, addReview, notify } = useStore();
+  const { user, orders, products, offers, sellers, farmers, ready, addReview, sendWholesaleRequest, notify } = useStore();
   const storeEnt = isF ? farmers.find((x) => x.id === id) : sellers.find((x) => x.id === id);
   const staticEnt = isF ? FARMERS.find((x) => x.id === id) : SELLERS.find((x) => x.id === id);
   const [fetched, setFetched] = useState(null);
   const [loading, setLoading] = useState(false);
   useEffect(() => {
     setFetched(null);
-    if (storeEnt || staticEnt) return;
-    let alive = true; setLoading(true);
+    if (!isF && (storeEnt || staticEnt)) return;
+    let alive = true; if (!storeEnt && !staticEnt) setLoading(true);
     GET(`/${isF ? 'farmers' : 'sellers'}/${id}`).then((d) => alive && setFetched(d)).catch(() => {}).finally(() => alive && setLoading(false));
     return () => { alive = false; };
   }, [id, isF, storeEnt, staticEnt]);
-  const ent = storeEnt || fetched || staticEnt;
+  const ent = fetched || storeEnt || staticEnt;
   const { rating, count, list } = useSellerRating(id);
   const [stars, setStars] = useState(5); const [text, setText] = useState('');
+  const [wq, setWq] = useState({ crop: '', qty: '', offer: '' }); const [wBusy, setWBusy] = useState(false);
   useReveals(root, [lang, id, !!ent]);
   if (!ent && (!ready || loading)) return <div className="page wrap" style={{ minHeight: '50vh', display: 'grid', placeItems: 'center' }}><div className="spinner" /></div>;
   if (!ent) return <div className="page wrap"><p>{t('Not found.')}</p></div>;
@@ -54,6 +55,45 @@ export default function Seller() {
       {isF && <p className="muted" data-reveal>{t('Farmer-direct prices come with a minimum order quantity (MOQ).')}</p>}
       <div className="grid4">{mine.map((p, i) => <ProductCard key={p.id} p={p} i={i} mode={isF ? 'farmer' : 'retail'} />)}</div>
       {mine.length === 0 && <p className="muted">{t('No active listings right now.')}</p>}
+      {isF && (ent.harvests?.filter((h) => h.status !== 'Sold Out').length > 0 || (user && ['customer', 'seller'].includes(user.role))) && (
+        <section className="dgrid" style={{ marginTop: 40 }}>
+          {ent.harvests?.filter((h) => h.status !== 'Sold Out').length > 0 && (
+            <div className="dcard">
+              <header><h3>🌾 {t('Available farm harvests')}</h3></header>
+              {ent.harvests.filter((h) => h.status !== 'Sold Out').map((h) => (
+                <div className="row-link" key={h.id}>
+                  <span><b>{h.crop}</b> <small className="muted">· {h.qty.toLocaleString('en-IN')} kg · {h.loc || place}</small></span>
+                  <span><b>₹{h.price}/kg</b> <span className={`chip ${h.status === 'Ready' ? 'ok' : 'warn'}`}>{t(h.status)}</span></span>
+                </div>
+              ))}
+            </div>
+          )}
+          {user && ['customer', 'seller'].includes(user.role) && (
+            <div className="dcard">
+              <header><h3>🤝 {t('Send wholesale quote')}</h3></header>
+              <div className="form-grid">
+                <label>{t('Crop')}<input value={wq.crop} onChange={(e) => setWq({ ...wq, crop: e.target.value })} placeholder="e.g. Basmati Paddy" /></label>
+                <label>{t('Quantity (kg)')}<input type="number" min="1" value={wq.qty} onChange={(e) => setWq({ ...wq, qty: e.target.value })} placeholder="e.g. 200" /></label>
+                <label className="span2">{t('Your offer (₹ / kg)')}<input type="number" min="1" value={wq.offer} onChange={(e) => setWq({ ...wq, offer: e.target.value })} placeholder="e.g. 65" /></label>
+              </div>
+              <button
+                type="button"
+                className="btn btn-dark"
+                disabled={wBusy}
+                onClick={async () => {
+                  if (wq.crop.trim().length < 2 || !(Number(wq.qty) >= 1) || !(Number(wq.offer) >= 1)) return notify(t('Fill crop, quantity and price'), 'err');
+                  setWBusy(true);
+                  const r = await sendWholesaleRequest(id, { crop: wq.crop.trim(), qty: Number(wq.qty), offer: Number(wq.offer), city: user.city || 'India' });
+                  setWBusy(false);
+                  if (r?.ok !== false) { setWq({ crop: '', qty: '', offer: '' }); notify(t('Wholesale request sent to farmer!')); }
+                }}
+              >
+                <span className="btn-fill" /><span className="btn-txt">{wBusy ? t('Sending…') : t('Send wholesale request')}</span>
+              </button>
+            </div>
+          )}
+        </section>
+      )}
       <section className="reviews">
         <div className="rev-left" data-reveal>
           <h2 className="h3">{t('Ratings & reviews')}</h2>

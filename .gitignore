@@ -20,11 +20,8 @@ backend/.env.*
 *.p12
 .vercel/
 GEMINI.md
-AGENTS.md
 .antigravity/
-.agents/
-.agent/
-.gemini/
+report/
 
 *.log
 coverage/

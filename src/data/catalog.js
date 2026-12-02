@@ -8,6 +8,15 @@ export const CATS = [
   { id: 'pantry', en: 'Pantry', hi: 'रसोई भंडार', emoji: '🍯' },
   { id: 'bakery', en: 'Bakery', hi: 'बेकरी', emoji: '🍞' },
 ];
+export const FARM_PRODUCE = {
+  veg: ['Desi Tomatoes', 'Pahadi Potatoes', 'Red Onions', 'Organic Brinjal (Baingan)', 'Palak (Spinach)', 'Red Carrots (Gajar)', 'Cauliflower (Gobhi)', 'Green Peas (Matar)', 'Bhindi (Okra)', 'Lauki (Bottle Gourd)', 'Karela (Bitter Gourd)', 'Green Chillies', 'Ginger (Adrak)', 'Garlic (Lahsun)', 'Pumpkin', 'Moringa (Drumstick)'],
+  fruit: ['Alphonso Mangoes', 'Kinnaur Apples', 'Nendran Bananas', 'Nagpur Oranges', 'Nashik Grapes', 'Kagzi Lemons', 'Guava (Amrood)', 'Pomegranate (Anar)', 'Papaya', 'Amla', 'Litchi', 'Coconut'],
+  dairy: ['A2 Desi Cow Milk', 'Matka Curd', 'Fresh Paneer', 'Bilona Cow Ghee', 'Free-range Desi Eggs', 'Desi Butter'],
+  grain: ['Sharbati Whole Wheat', 'Aged Basmati Rice', 'Ragi (Finger Millet)', 'Bajra (Pearl Millet)', 'Jowar (Sorghum)', 'Red Poha', 'Foxtail Millet', 'Amaranth (Rajgira)', 'Maize'],
+  pulse: ['Toor Dal', 'Chitra Rajma', 'Moong Dal', 'Urad Dal', 'Masoor Dal', 'Kala Chana', 'Kabuli Chana'],
+  spice: ['Lakadong Turmeric', 'Sikkim Large Cardamom', 'Wayanad Black Pepper', 'Cumin Seeds (Jeera)', 'Coriander Seeds', 'Mustard Seeds', 'Kashmiri Saffron', 'Cinnamon', 'Cloves', 'Red Chillies'],
+  pantry: ['Wild Himalayan Honey', 'Organic Jaggery (Gud)', 'Kachi Ghani Mustard Oil', 'Cold-Pressed Groundnut Oil', 'Coconut Oil', 'Sesame Seeds (Til)', 'Makhana'],
+};
 export const CAT_STYLE = {
   veg: ['#D8EAC0', '#8DBE6E'], fruit: ['#FFE0B0', '#F2A55C'], dairy: ['#FFF3D2', '#F2D79A'],
   grain: ['#F3E4C2', '#D6B473'], pulse: ['#F4D9B6', '#C48A52'], spice: ['#F9CFAE', '#E2774A'],

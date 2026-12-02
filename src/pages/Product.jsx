@@ -8,13 +8,16 @@ import { Btn, ProductCard, RatingBadge, Words, useReveals } from '../components/
 
 export default function Product() {
   const { id } = useParams(); const { t, lang, L } = useI18n(); const nav = useNavigate(); const root = useRef();
-  const { products, offers, addToCart, notify, setCartOpen } = useStore();
+  const { products, offers, sellers, farmers, addToCart, notify, setCartOpen } = useStore();
   const p = products.find((x) => x.id === id); const offer = offers[id]; const hasDirect = !!offer?.active;
-  const [mode, setMode] = useState('retail'); const [qRetail, setQRetail] = useState(1); const [qFarm, setQFarm] = useState(offer?.moq || 1);
-  useEffect(() => { setMode('retail'); setQRetail(1); setQFarm(offer?.moq || 1); }, [id]); // eslint-disable-line
+  const farmOnly = !!p?.seller?.startsWith('f') && hasDirect;
+  const [mode, setMode] = useState(farmOnly ? 'farmer' : 'retail'); const [qRetail, setQRetail] = useState(1); const [qFarm, setQFarm] = useState(offer?.moq || 1);
+  useEffect(() => { setMode(farmOnly ? 'farmer' : 'retail'); setQRetail(1); setQFarm(offer?.moq || 1); }, [id, farmOnly]); // eslint-disable-line
   useReveals(root, [lang, id]);
   if (!p) return <div className="page wrap"><p>Product not found.</p></div>;
-  const seller = SELLERS.find((s) => s.id === p.seller); const farmer = hasDirect ? FARMERS.find((f) => f.id === offer.fid) : null; const [c1, c2] = CAT_STYLE[p.cat];
+  const seller = sellers.find((s) => s.id === p.seller) || SELLERS.find((s) => s.id === p.seller);
+  const farmer = hasDirect ? (farmers.find((f) => f.id === offer.fid) || FARMERS.find((f) => f.id === offer.fid)) : null;
+  const [c1, c2] = CAT_STYLE[p.cat];
   const name = lang === 'hi' ? p.hi : p.en; const save = hasDirect ? Math.round((1 - offer.price / p.price) * 100) : 0;
   const total = mode === 'farmer' ? offer.price * qFarm : p.price * qRetail; const saved = mode === 'farmer' ? (p.price - offer.price) * qFarm : 0;
   const add = (go) => {
@@ -37,15 +40,17 @@ export default function Product() {
           <p className="lead">{t('Certified organic · packed plastic-free · harvested within days of delivery.')}</p>
           <h3 className="h3">{t('How would you like to buy?')}</h3>
           <div className="modes">
-            <button className={`mode ${mode === 'retail' ? 'on' : ''}`} onClick={() => setMode('retail')} data-cursor="hover">
-              <span className="mode-ico">🏪</span><div><b>{t('From the retailer')}</b><small>{seller.name} · {seller.city}</small><RatingBadge id={seller.id} label={false} /></div>
-              <div className="mode-price"><b>{inr(p.price)}</b><small>/ {p.unit}</small></div>
-              <ul><li>✔ {t('Any quantity, from 1')} {p.unit}</li><li>✔ {t('Delivery in 24–48 hours')}</li><li>✔ {t('Easy returns')}</li></ul>
-            </button>
+            {!farmOnly && (
+              <button className={`mode ${mode === 'retail' ? 'on' : ''}`} onClick={() => setMode('retail')} data-cursor="hover">
+                <span className="mode-ico">🏪</span><div><b>{t('From the retailer')}</b><small>{seller?.name || 'Prakriti Seller'} · {seller?.city || p.origin}</small>{seller && <RatingBadge id={seller.id} label={false} />}</div>
+                <div className="mode-price"><b>{inr(p.price)}</b><small>/ {p.unit}</small></div>
+                <ul><li>✔ {t('Any quantity, from 1')} {p.unit}</li><li>✔ {t('Delivery in 24–48 hours')}</li><li>✔ {t('Easy returns')}</li></ul>
+              </button>
+            )}
             <button className={`mode farm ${mode === 'farmer' ? 'on' : ''}`} disabled={!hasDirect} onClick={() => hasDirect && setMode('farmer')} data-cursor="hover">
               <span className="mode-ico">🧑‍🌾</span>
-              {hasDirect ? <><div><b>{t('Directly from the farmer')}</b><small>{farmer.name} · {farmer.village}, {farmer.state}</small><RatingBadge id={farmer.id} label={false} /></div>
-                <div className="mode-price"><b>{inr(offer.price)}</b><small>/ {p.unit}</small><em>{t('save {n}%', { n: save })}</em></div>
+              {hasDirect ? <><div><b>{t('Directly from the farmer')}</b><small>{farmer?.name || t('Verified farmer')} · {[farmer?.village || farmer?.city, farmer?.state].filter(Boolean).join(', ') || p.origin}</small>{farmer && <RatingBadge id={farmer.id} label={false} />}</div>
+                <div className="mode-price"><b>{inr(offer.price)}</b><small>/ {p.unit}</small>{!farmOnly && <em>{t('save {n}%', { n: save })}</em>}</div>
                 <ul><li>📦 <b>{t('Minimum order')}: {offer.moq} {p.unit}</b></li><li>✔ {t('Ships from the farm in {d} days', { d: offer.days })}</li><li>✔ {t('Bulk price, no middlemen')}</li></ul></>
                 : <div><b>{t('Not available direct')}</b><small>{t('No farmer offer for this product yet')}</small></div>}
             </button>

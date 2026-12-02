@@ -48,7 +48,7 @@ export const useStore = create(
       return {
         lang: 'en', token: null, user: null, ready: false, config: { demo: false, razorpay: false },
         cart: [], couponCode: null, coupons: [], offers: {}, myCoupons: [], orders: [], subs: [], clubs: [], memberships: [], vault: {},
-        reviews: [], points: 0, spins: 0, quizDone: false, claimed: [], products: [], sellers: [], farmers: [], users: [], harvests: [], requests: [], ecoSaved: 0,
+        reviews: [], points: 0, spins: 0, quizDone: false, claimed: [], products: [], sellers: [], farmers: [], users: [], harvests: [], requests: [], settlements: [], ecoSaved: 0,
         toast: null, cartOpen: false,
 
         setLang: (lang) => set({ lang }),
@@ -74,7 +74,7 @@ export const useStore = create(
               const [rw, cl, subs, cp, eco] = await Promise.all([GET('/rewards/me'), GET('/clubs/me/memberships'), GET('/subscriptions'), GET('/coupons'), GET('/eco/me')]);
               Object.assign(next, { points: rw.points, spins: rw.spins, quizDone: rw.quizDone, claimed: rw.claimed, myCoupons: rw.myCoupons, memberships: cl.memberships, vault: { [u.id]: cl.vault }, subs, coupons: cp.coupons, ecoSaved: eco.plasticSavedKg });
             }
-            if (role === 'farmer') { const [h, r, o] = await Promise.all([GET('/farmers/me/harvests'), GET('/farmers/me/requests'), GET('/farmers/me/offers')]); Object.assign(next, { harvests: h, requests: r }); next.offers = { ...get().offers, ...o }; }
+            if (role === 'farmer') { const [h, r, o, st] = await Promise.all([GET('/farmers/me/harvests'), GET('/farmers/me/requests'), GET('/farmers/me/offers'), GET('/farmers/me/settlements')]); Object.assign(next, { harvests: h, requests: r, settlements: st }); next.offers = { ...get().offers, ...o }; }
             if (role === 'admin') { const [us, cp] = await Promise.all([GET('/admin/users'), GET('/admin/coupons')]); Object.assign(next, { users: us, coupons: cp }); }
             set(next);
           } catch (e) { if (e.status === 401) get().logout(); }
@@ -102,7 +102,7 @@ export const useStore = create(
           return { ok: true, user: d.user };
         }),
         demoLogin: async (role) => guard(async () => get()._session(await post('/auth/demo-login', { role: role.toUpperCase() }))),
-        logout: () => { setToken(null); set({ token: null, user: null, cart: [], couponCode: null, cartOpen: false, orders: [], subs: [], memberships: [], vault: {}, points: 0, spins: 0, quizDone: false, claimed: [], myCoupons: [], users: [], harvests: [], requests: [], ecoSaved: 0 }); get().refreshCatalog(); },
+        logout: () => { setToken(null); set({ token: null, user: null, cart: [], couponCode: null, cartOpen: false, orders: [], subs: [], memberships: [], vault: {}, points: 0, spins: 0, quizDone: false, claimed: [], myCoupons: [], users: [], harvests: [], requests: [], settlements: [], ecoSaved: 0 }); get().refreshCatalog(); },
         updateProfile: async (payload) => guard(async () => {
           const d = await patch('/users/me', payload);
           set({ user: { ...get().user, ...d.user } });
@@ -219,7 +219,22 @@ export const useStore = create(
         // ---------- seller / farmer / admin ----------
         createCoupon: async (c) => { const r = await guard(() => post('/admin/coupons', { code: c.code, type: c.type, value: c.value, min: c.min, max: c.max, label: c.label })); await get().refreshUser(); return r; },
         toggleCoupon: async (code) => { await guard(() => patch(`/admin/coupons/${code}/toggle`)); await get().refreshUser(); },
-        setOffer: async (pid, p) => { set({ offers: { ...get().offers, [pid]: { ...get().offers[pid], ...p } } }); const r = await guard(() => put(`/farmers/me/offers/${pid}`, p)); if (r.ok === false) get().refreshUser(); },
+        setOffer: async (pid, p) => {
+          const prev = get().offers[pid];
+          set({ offers: { ...get().offers, [pid]: { fid: get().user?.farmerId, active: true, days: '3–5', stock: 100, ...prev, ...p } } });
+          const r = await guard(() => put(`/farmers/me/offers/${pid}`, p));
+          if (r.ok === false) get().refreshUser();
+          else { await get().refreshCatalog(); }
+          return r;
+        },
+        addFarmerProduct: async (p) => {
+          const r = await guard(() => post('/farmers/me/products', p));
+          if (r.ok !== false) await Promise.all([get().refreshCatalog(), get().refreshUser()]);
+          return r;
+        },
+        updateHarvest: async (id, data) => { const r = await guard(() => patch(`/farmers/me/harvests/${id}`, data)); if (r.ok !== false) await get().refreshUser(); return r; },
+        deleteHarvest: async (id) => { const r = await guard(() => del(`/farmers/me/harvests/${id}`)); if (r.ok !== false) await get().refreshUser(); return r; },
+        sendWholesaleRequest: async (fid, data) => guard(() => post(`/farmers/${fid}/requests`, data)),
         setStock: async (id, stock) => { set({ products: get().products.map((p) => (p.id === id ? { ...p, stock: Math.max(0, stock) } : p)) }); const r = await guard(() => patch(`/products/${id}`, { stock: Math.max(0, stock) })); if (r.ok === false) get().refreshCatalog(); },
         setPrice: async (id, price) => { const v = Math.max(1, price); set({ products: get().products.map((p) => (p.id === id ? { ...p, price: v } : p)) }); const r = await guard(() => patch(`/products/${id}`, { price: v })); if (r.ok === false) get().refreshCatalog(); },
         addProduct: async (p) => { const r = await guard(() => post('/products', { en: p.en, hi: p.hi, cat: p.cat, price: p.price, unit: p.unit, emoji: p.emoji, origin: p.origin, stock: p.stock, badge: p.badge, tags: p.tags })); await get().refreshCatalog(); return r; },

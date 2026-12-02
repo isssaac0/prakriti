@@ -105,7 +105,7 @@ export function ProductCard({ p, i = 0, mode = 'retail' }) {
   const add = useStore((s) => s.addToCart); const notify = useStore((s) => s.notify); const offer = useStore((s) => s.offers[p.id]);
   const farmers = useStore((s) => s.farmers);
   const [c1, c2] = CAT_STYLE[p.cat]; const ref = useRef();
-  const direct = mode === 'farmer' && offer?.active; const hasDirect = offer?.active;
+  const direct = (mode === 'farmer' || p.seller.startsWith('f')) && offer?.active; const hasDirect = offer?.active;
   const farmer = hasDirect ? (farmers.find((f) => f.id === offer.fid) || FARMERS.find((f) => f.id === offer.fid)) : null;
   const tilt = (e) => {
     const el = ref.current; if (!el || window.matchMedia('(pointer: coarse)').matches) return; const r = el.getBoundingClientRect();

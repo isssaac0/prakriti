@@ -5,7 +5,7 @@ import { useStore, inr, getStage, useNow, rid, isLive, vaultOf } from '../store'
 import { useI18n } from '../i18n';
 import { Stars, OrderTimeline, LineChart, BarChart, Donut, useReveals, useSellerRating, EcoCounter, RatingBadge } from '../components/ui';
 import LocationPicker from '../components/LocationPicker';
-import { CATS, SELLERS, STAGES, MANDI, FARMERS, CAT_STYLE, CITIES, STATES } from '../data/catalog';
+import { CATS, SELLERS, STAGES, MANDI, FARMERS, CAT_STYLE, CITIES, STATES, FARM_PRODUCE } from '../data/catalog';
 import { GALLERY } from '../data/gallery';
 
 const Stat = ({ icon, label, value, sub, tone }) => <div className={`kpi ${tone || ''}`}><span className="kpi-i">{icon}</span><small>{label}</small><b>{value}</b>{sub && <em>{sub}</em>}</div>;
@@ -98,29 +98,140 @@ function Seller({ tab }) {
 function Farmer({ tab }) {
   const { t, lang } = useI18n(); const s = useStore();
   const me = s.farmers.find((f) => f.id === s.user.farmerId) || FARMERS.find((f) => f.id === s.user.farmerId) || { id: s.user.farmerId, name: s.user.name, village: s.user.city || 'India', state: '' };
-  const [h, setH] = useState({ crop: '', qty: '', price: '', loc: [me.village, me.state].filter(Boolean).join(', ') || 'India', status: 'Ready' });
-  const pend = s.requests.filter((r) => r.status === 'pending'); const acc = s.requests.filter((r) => r.status === 'accepted');
+  const defaultLoc = [me.village, me.state].filter(Boolean).join(', ') || 'India';
+  const [h, setH] = useState({ crop: '', qty: '', price: '', loc: defaultLoc, status: 'Ready' });
+  const unclaimed = s.products.filter((p) => !s.offers[p.id]);
+  const [newOffer, setNewOffer] = useState({ pid: unclaimed[0]?.id || '', price: '', moq: 10, stock: 100, days: '3–5' });
+  const [fp, setFp] = useState({ en: '', cat: 'veg', price: '', unit: 'kg', moq: 10, stock: 100, days: '3–5', emoji: '', organicConfirmed: false });
+  const [offerMode, setOfferMode] = useState(unclaimed.length ? 'catalog' : 'new');
+  const farmCats = CATS.filter((c) => c.id !== 'bakery');
+  const allProduce = Object.values(FARM_PRODUCE).flat();
+
+  const pend = s.requests.filter((r) => r.status === 'pending');
+  const acc = s.requests.filter((r) => ['accepted', 'dispatched', 'completed'].includes(r.status));
   const myOffers = s.products.filter((p) => s.offers[p.id]?.fid === me.id);
-  const direct = s.orders.filter((o) => o.items.some((i) => i.farmerId === me.id)); const { rating, count } = useSellerRating(me.id);
-  const add = () => { if (h.crop.trim().length < 2 || !(+h.qty > 0) || !(+h.price > 0)) return s.notify(t('Fill crop, quantity and price'), 'err'); s.addHarvest({ ...h, qty: +h.qty, price: +h.price }); setH({ ...h, crop: '', qty: '', price: '' }); s.notify(t('Harvest listed for buyers')); };
+  const direct = s.orders.filter((o) => o.items.some((i) => i.farmerId === me.id));
+  const { rating, count } = useSellerRating(me.id);
+  const netEarned = s.settlements.reduce((a, x) => a + x.net, 0);
+
+  const add = async () => {
+    if (h.crop.trim().length < 2 || !(+h.qty > 0) || !(+h.price > 0)) return s.notify(t('Fill crop, quantity and price'), 'err');
+    await s.addHarvest({ ...h, qty: +h.qty, price: +h.price });
+    setH({ ...h, crop: '', qty: '', price: '' });
+    s.notify(t('Harvest listed for buyers'));
+  };
+  const createDirectOffer = async () => {
+    const pid = newOffer.pid || unclaimed[0]?.id;
+    if (!pid || !(+newOffer.price > 0) || !(+newOffer.moq >= 1)) return s.notify(t('Select a product and enter price & MOQ'), 'err');
+    const r = await s.setOffer(pid, { price: +newOffer.price, moq: Math.floor(+newOffer.moq), stock: Math.max(0, Math.floor(+newOffer.stock || 0)), days: newOffer.days || '3–5', active: true });
+    if (r?.ok !== false) { setNewOffer({ pid: '', price: '', moq: 10, stock: 100, days: '3–5' }); s.notify(t('Direct-sale offer is now live in the shop!')); }
+  };
+  const createFarmerProduct = async () => {
+    if (fp.en.trim().length < 3 || !(+fp.price > 0) || !(+fp.moq >= 1) || !(+fp.stock >= 1)) return s.notify(t('Enter name, price, MOQ and available stock'), 'err');
+    if (!fp.organicConfirmed) return s.notify(t('Please confirm your produce is organically grown without synthetic chemicals'), 'err');
+    const catEmoji = CATS.find((c) => c.id === fp.cat)?.emoji;
+    const r = await s.addFarmerProduct({
+      en: fp.en.trim(), hi: fp.en.trim(), cat: fp.cat, price: +fp.price, unit: fp.unit,
+      emoji: fp.emoji || catEmoji, moq: Math.floor(+fp.moq), stock: Math.floor(+fp.stock),
+      days: fp.days || '3–5', origin: defaultLoc, organicConfirmed: true,
+    });
+    if (r?.ok !== false) { setFp({ en: '', cat: 'veg', price: '', unit: 'kg', moq: 10, stock: 100, days: '3–5', emoji: '', organicConfirmed: false }); s.notify(t('Farm product published directly to the Shop!')); }
+  };
+
   const mineQty = (o) => o.items.filter((i) => i.farmerId === me.id);
+  const nextStageLabel = (st) => (STAGES[st + 1] ? `${t('Mark')}: ${lang === 'hi' ? STAGES[st + 1].hi : STAGES[st + 1].en}` : t('Advance stage'));
+
   if (tab === 'overview') return (<>
-    <div className="kpis"><Stat icon="🌾" label={t('Listed harvest')} value={`${s.harvests.reduce((a, x) => a + x.qty, 0).toLocaleString('en-IN')} kg`} /><Stat icon="🚜" label={t('Direct customer orders')} value={direct.length} tone="good" /><Stat icon="🤝" label={t('Wholesale requests')} value={pend.length} tone="warn" /><Stat icon="⭐" label={t('Rating')} value={rating.toFixed(1)} sub={`${count} ${t('reviews')}`} /></div>
-    <Card title={t('Mandi prices today (₹ / quintal, indicative)')}><div className="mandi">{MANDI.map((m) => <div key={m.crop}><span>{m.crop}</span><b>{inr(m.price)}</b><em className={m.ch >= 0 ? 'up' : 'down'}>{m.ch >= 0 ? '▲' : '▼'} {Math.abs(m.ch)}%</em></div>)}</div></Card></>);
-  if (tab === 'crops') return (<div className="dgrid"><Card title={t('Direct-sale offers (with MOQ)')} className="wide"><p className="muted small">{t('Customers can buy these straight from you. Set your price and the minimum order quantity (MOQ) — changes show instantly in the shop.')}</p>
-    <div className="table-wrap"><table><thead><tr><th>{t('Product')}</th><th>{t('Retail price')}</th><th>{t('Your price (₹)')}</th><th>{t('MOQ')}</th><th>{t('Active')}</th></tr></thead><tbody>{myOffers.map((p) => { const o = s.offers[p.id]; return <tr key={p.id}><td>{p.emoji} {lang === 'hi' ? p.hi : p.en}<small className="muted"> / {p.unit}</small></td><td>{inr(p.price)}</td>
-      <td><input className="mini" type="number" value={o.price} onChange={(e) => s.setOffer(p.id, { price: Math.max(1, +e.target.value) })} /></td><td><input className="mini" type="number" value={o.moq} onChange={(e) => s.setOffer(p.id, { moq: Math.max(1, +e.target.value) })} /></td>
-      <td><button className={`btn-sm ${o.active ? 'sun' : ''}`} onClick={() => s.setOffer(p.id, { active: !o.active })}>{o.active ? t('Live') : t('Paused')}</button></td></tr>; })}</tbody></table></div></Card>
-    <Card title={t('My harvests')}><div className="table-wrap"><table><thead><tr><th>{t('Crop')}</th><th>{t('Quantity')}</th><th>{t('Price / kg')}</th><th>{t('Status')}</th></tr></thead><tbody>{s.harvests.map((x) => <tr key={x.id}><td><b>{x.crop}</b></td><td>{x.qty.toLocaleString('en-IN')} kg</td><td>{inr(x.price)}</td><td><span className={`chip ${x.status === 'Ready' ? 'ok' : 'warn'}`}>{t(x.status)}</span></td></tr>)}</tbody></table></div></Card>
-    <Card title={t('List a new harvest')}><div className="form-grid"><label>{t('Crop')}<input value={h.crop} onChange={(e) => setH({ ...h, crop: e.target.value })} placeholder="e.g. Basmati Paddy" /></label><label>{t('Quantity (kg)')}<input type="number" value={h.qty} onChange={(e) => setH({ ...h, qty: e.target.value })} /></label><label>{t('Price / kg (₹)')}<input type="number" value={h.price} onChange={(e) => setH({ ...h, price: e.target.value })} /></label><label>{t('Status')}<select value={h.status} onChange={(e) => setH({ ...h, status: e.target.value })}><option>Ready</option><option>Harvesting</option></select></label><label className="span2">{t('Harvest location')}<input value={h.loc} onChange={(e) => setH({ ...h, loc: e.target.value })} placeholder="e.g. Phagwara, Punjab" /></label></div>
+    <div className="kpis">
+      <Stat icon="🌾" label={t('Listed harvest')} value={`${s.harvests.reduce((a, x) => a + x.qty, 0).toLocaleString('en-IN')} kg`} />
+      <Stat icon="🚜" label={t('Direct customer orders')} value={direct.length} tone="good" />
+      <Stat icon="💰" label={t('Net settled earnings')} value={inr(netEarned)} sub={t('After 8% platform fee')} tone="good" />
+      <Stat icon="🤝" label={t('Wholesale requests')} value={pend.length} tone="warn" />
+      <Stat icon="⭐" label={t('Rating')} value={rating.toFixed(1)} sub={`${count} ${t('reviews')}`} />
+    </div>
+    <div className="dgrid">
+      <Card title={t('Recent settlements (8% fee)')}>
+        {s.settlements.length === 0 ? <Empty icon="💰" text={t('Delivered direct orders appear here with your net payout.')} />
+          : s.settlements.slice(0, 8).map((x) => (
+            <div className="row-link" key={x.id}>
+              <span><b>{x.order_id}</b> · {x.name} ×{x.qty}<small className="muted"> · {t('Gross')} {inr(x.gross)} − {inr(x.commission)}</small></span>
+              <span><b>{inr(x.net)}</b> <span className={`chip ${x.status === 'PAID' ? 'ok' : 'warn'}`}>{x.status}</span></span>
+            </div>
+          ))}
+      </Card>
+      <Card title={t('Mandi reference prices (₹ / quintal)')}>
+        <div className="mandi">{MANDI.map((m) => <div key={m.crop}><span>{m.crop}</span><b>{inr(m.price)}</b><em className={m.ch >= 0 ? 'up' : 'down'}>{m.ch >= 0 ? '▲' : '▼'} {Math.abs(m.ch)}%</em></div>)}</div>
+      </Card>
+    </div></>);
+
+  if (tab === 'crops') return (<div className="dgrid">
+    <Card title={t('Direct-sale offers (with MOQ)')} className="wide">
+      <p className="muted small">{t('Customers can buy these straight from you in the Shop. Adjust price, MOQ, available stock, or pause anytime.')}</p>
+      {myOffers.length === 0 ? <Empty icon="📦" text={t('You have no live direct offers yet — add one below to start selling to customers.')} /> : (
+        <div className="table-wrap"><table><thead><tr><th>{t('Product')}</th><th>{t('Retail price')}</th><th>{t('Your price (₹)')}</th><th>{t('MOQ')}</th><th>{t('Stock')}</th><th>{t('Active')}</th></tr></thead><tbody>{myOffers.map((p) => { const o = s.offers[p.id]; return <tr key={p.id}><td>{p.emoji} {lang === 'hi' ? p.hi : p.en}<small className="muted"> / {p.unit}</small></td><td>{inr(p.price)}</td>
+          <td><input className="mini" type="number" value={o.price} onChange={(e) => s.setOffer(p.id, { price: Math.max(1, +e.target.value) })} /></td>
+          <td><input className="mini" type="number" value={o.moq} onChange={(e) => s.setOffer(p.id, { moq: Math.max(1, +e.target.value) })} /></td>
+          <td><input className="mini" type="number" value={o.stock ?? 0} onChange={(e) => s.setOffer(p.id, { stock: Math.max(0, +e.target.value) })} /></td>
+          <td><button className={`btn-sm ${o.active ? 'sun' : ''}`} onClick={() => s.setOffer(p.id, { active: !o.active })}>{o.active ? t('Live') : t('Paused')}</button></td></tr>; })}</tbody></table></div>
+      )}
+    </Card>
+
+    <Card title={t('Start selling directly in Shop')} className="wide">
+      <div className="seg" style={{ marginBottom: 16 }}>
+        <button type="button" className={offerMode === 'new' ? 'on' : ''} onClick={() => setOfferMode('new')}>{t('List new farm product')}</button>
+        <button type="button" className={offerMode === 'catalog' ? 'on' : ''} disabled={!unclaimed.length} onClick={() => setOfferMode('catalog')}>{t('Add offer to existing product')} ({unclaimed.length})</button>
+      </div>
+      {offerMode === 'new' ? (
+        <>
+          <div className="form-grid">
+            <label>{t('Produce name (organic crop)')}<input list="farm-produce-cat" value={fp.en} onChange={(e) => setFp({ ...fp, en: e.target.value })} placeholder="e.g. Organic Brinjal (Baingan)" /><datalist id="farm-produce-cat">{(FARM_PRODUCE[fp.cat] || []).map((x) => <option key={x} value={x} />)}</datalist></label>
+            <label>{t('Category')}<select value={fp.cat} onChange={(e) => setFp({ ...fp, cat: e.target.value })}>{farmCats.map((c) => <option key={c.id} value={c.id}>{c.en}</option>)}</select></label>
+            <label>{t('Farm price (₹)')}<input type="number" min="1" value={fp.price} onChange={(e) => setFp({ ...fp, price: e.target.value })} placeholder="e.g. 40" /></label>
+            <label>{t('Unit')}<select value={fp.unit} onChange={(e) => setFp({ ...fp, unit: e.target.value })}>{['kg', '500 g', '250 g', '100 g', 'litre', 'dozen', 'pc', 'bunch', 'quintal'].map((u) => <option key={u}>{u}</option>)}</select></label>
+            <label>{t('MOQ (min order)')}<input type="number" min="1" value={fp.moq} onChange={(e) => setFp({ ...fp, moq: e.target.value })} /></label>
+            <label>{t('Available stock')}<input type="number" min="1" value={fp.stock} onChange={(e) => setFp({ ...fp, stock: e.target.value })} /></label>
+          </div>
+          <label className="ap-consent" style={{ display: 'flex', gap: 10, alignItems: 'center', margin: '10px 0 14px', fontSize: '.9rem' }}>
+            <input type="checkbox" style={{ width: 'auto' }} checked={fp.organicConfirmed} onChange={(e) => setFp({ ...fp, organicConfirmed: e.target.checked })} />
+            <span>{t('I confirm this produce is 100% organically grown without synthetic pesticides or chemical fertilisers.')}</span>
+          </label>
+          <p className="muted small" style={{ marginTop: 10 }}>{t('Cover image')}: <b style={{ fontSize: '1.6rem' }}>{fp.emoji || CATS.find((c) => c.id === fp.cat)?.emoji}</b></p>
+          <div className="gal" data-lenis-prevent>{GALLERY.map((grp) => <div key={grp.g}><small className="muted">{grp.g}</small><div className="gal-row">{grp.items.map((e) => <button type="button" key={e} className={fp.emoji === e ? 'on' : ''} aria-pressed={fp.emoji === e} onClick={() => setFp({ ...fp, emoji: fp.emoji === e ? '' : e })}>{e}</button>)}</div></div>)}</div>
+          <button type="button" className="btn btn-dark" onClick={createFarmerProduct}><span className="btn-fill" /><span className="btn-txt">{t('Publish farm product to Shop')}</span></button>
+        </>
+      ) : (
+        <>
+          <div className="form-grid">
+            <label className="span2">{t('Catalog product')}<select value={newOffer.pid || unclaimed[0]?.id || ''} onChange={(e) => setNewOffer({ ...newOffer, pid: e.target.value })}>{unclaimed.map((p) => <option key={p.id} value={p.id}>{p.emoji} {lang === 'hi' ? p.hi : p.en} ({t('Retail')}: {inr(p.price)} / {p.unit})</option>)}</select></label>
+            <label>{t('Your farm price (₹)')}<input type="number" min="1" value={newOffer.price} onChange={(e) => setNewOffer({ ...newOffer, price: e.target.value })} placeholder="e.g. 38" /></label>
+            <label>{t('MOQ')}<input type="number" min="1" value={newOffer.moq} onChange={(e) => setNewOffer({ ...newOffer, moq: e.target.value })} /></label>
+            <label>{t('Available stock')}<input type="number" min="0" value={newOffer.stock} onChange={(e) => setNewOffer({ ...newOffer, stock: e.target.value })} /></label>
+            <label>{t('Dispatch time (days)')}<input value={newOffer.days} onChange={(e) => setNewOffer({ ...newOffer, days: e.target.value })} placeholder="3–5" /></label>
+          </div>
+          <button type="button" className="btn btn-dark" onClick={createDirectOffer}><span className="btn-fill" /><span className="btn-txt">{t('Publish direct offer')}</span></button>
+        </>
+      )}
+    </Card>
+
+    <Card title={t('My harvests')} className="wide"><div className="table-wrap"><table><thead><tr><th>{t('Crop')}</th><th>{t('Location')}</th><th>{t('Quantity')}</th><th>{t('Price / kg')}</th><th>{t('Status')}</th><th /></tr></thead><tbody>{s.harvests.map((x) => <tr key={x.id}><td><b>{x.crop}</b></td><td><small className="muted">{x.loc || defaultLoc}</small></td><td>{x.qty.toLocaleString('en-IN')} kg</td><td>{inr(x.price)}</td><td><select style={{ minWidth: 128, padding: '6px 10px' }} value={x.status} onChange={(e) => s.updateHarvest(x.id, { status: e.target.value })}><option>Ready</option><option>Harvesting</option><option>Growing</option><option>Sold Out</option></select></td><td><button className="btn-sm danger" onClick={() => s.deleteHarvest(x.id)}>{t('Remove')}</button></td></tr>)}</tbody></table></div></Card>
+    <Card title={t('List a new harvest')}><div className="form-grid"><label>{t('Crop (organic produce)')}<input list="farm-produce-all" value={h.crop} onChange={(e) => setH({ ...h, crop: e.target.value })} placeholder="e.g. Basmati Paddy" /><datalist id="farm-produce-all">{allProduce.map((x) => <option key={x} value={x} />)}</datalist></label><label>{t('Quantity (kg)')}<input type="number" value={h.qty} onChange={(e) => setH({ ...h, qty: e.target.value })} /></label><label>{t('Price / kg (₹)')}<input type="number" value={h.price} onChange={(e) => setH({ ...h, price: e.target.value })} /></label><label>{t('Status')}<select value={h.status} onChange={(e) => setH({ ...h, status: e.target.value })}><option>Ready</option><option>Harvesting</option><option>Growing</option></select></label><label className="span2">{t('Harvest location')}<input value={h.loc} onChange={(e) => setH({ ...h, loc: e.target.value })} placeholder="e.g. Phagwara, Punjab" /></label></div>
       <LocationPicker label={t('Pick harvest location on map')} onSelect={(loc) => setH((x) => ({ ...x, loc: `${loc.locality || loc.city}, ${loc.state}` }))} />
-      <button className="btn btn-dark" onClick={add}><span className="btn-fill" /><span className="btn-txt">{t('Publish to buyers')}</span></button></Card></div>);
-  if (tab === 'buyers') return (<Card title={t('Wholesale requests')}>{s.requests.map((r) => <div className="req" key={r.id}><div><b>{r.buyer}</b><small className="muted"> · {r.city}</small><p>{r.crop} · {r.qty} kg · {t('offer')} <b>{inr(r.offer)}/kg</b> = {inr(r.offer * r.qty)}</p></div>
-    {r.status === 'pending' ? <div className="row-btns"><button className="btn-sm sun" onClick={() => { s.respondRequest(r.id, 'accepted'); s.notify(t('Request accepted')); }}>{t('Accept')}</button><button className="btn-sm danger" onClick={() => s.respondRequest(r.id, 'declined')}>{t('Decline')}</button></div> : <span className={`chip ${r.status === 'accepted' ? 'ok' : 'bad'}`}>{t(r.status)}</span>}</div>)}</Card>);
+      <button className="btn btn-dark" onClick={add}><span className="btn-fill" /><span className="btn-txt">{t('Publish harvest')}</span></button></Card></div>);
+
+  if (tab === 'buyers') return (<Card title={t('Wholesale requests')}>{s.requests.length === 0 && <Empty text={t('No wholesale requests yet — buyers and sellers can send quotes from your public farmer profile.')} />}{s.requests.map((r) => <div className="req" key={r.id}><div><b>{r.buyer}</b><small className="muted"> · {r.city}</small><p>{r.crop} · {r.qty} kg · {t('offer')} <b>{inr(r.offer)}/kg</b> = {inr(r.offer * r.qty)}</p></div>
+    {r.status === 'pending' ? <div className="row-btns"><button className="btn-sm sun" onClick={() => { s.respondRequest(r.id, 'accepted'); s.notify(t('Request accepted')); }}>{t('Accept')}</button><button className="btn-sm danger" onClick={() => s.respondRequest(r.id, 'declined')}>{t('Decline')}</button></div>
+      : r.status === 'accepted' ? <div className="row-btns"><span className="chip ok">{t('accepted')}</span><button className="btn-sm" onClick={() => { s.respondRequest(r.id, 'dispatched'); s.notify(t('Marked dispatched')); }}>{t('Mark dispatched')}</button></div>
+      : r.status === 'dispatched' ? <div className="row-btns"><span className="chip warn">{t('dispatched')}</span><button className="btn-sm sun" onClick={() => { s.respondRequest(r.id, 'completed'); s.notify(t('Wholesale order completed')); }}>{t('Mark completed')}</button></div>
+      : <span className={`chip ${r.status === 'completed' ? 'ok' : 'bad'}`}>{t(r.status)}</span>}</div>)}</Card>);
+
   if (tab === 'orders') return (<><Card title={t('Direct orders from customers')}>{direct.length === 0 && <Empty text={t('No direct orders yet — customers buy from you via the Farmer-direct mode.')} />}
-    <div className="table-wrap">{direct.length > 0 && <table><thead><tr><th>{t('Order')}</th><th>{t('Buyer')}</th><th>{t('Items (MOQ)')}</th><th>{t('Ship to')}</th><th>{t('Status')}</th><th /></tr></thead><tbody>{direct.map((o) => <tr key={o.id}><td><b>{o.id}</b></td><td>{s.users.find((u) => u.id === o.userId)?.name || s.user.name}</td>
-      <td>{mineQty(o).map((i) => `${i.name} × ${i.qty} (MOQ ${i.moq})`).join(', ')}<small className="muted"> · {inr(mineQty(o).reduce((a, i) => a + i.price * i.qty, 0))}</small></td><td>{o.city}</td><td><StageChip order={o} /></td><td>{getStage(o) < 6 && <button className="btn-sm" onClick={() => s.advanceOrder(o.id)}>{t('Advance stage')}</button>}</td></tr>)}</tbody></table>}</div></Card>
-    <Card title={t('Accepted wholesale orders')}>{acc.length === 0 && <Empty text={t('Accept a buyer request to start tracking.')} />}{acc.map((r, i) => { const timeline = { id: r.id, live: false, stage: Math.min(6, 2 + i * 2), createdAt: Date.now() }; return <div className="req col" key={r.id}><div><b>{r.buyer}</b><small className="muted"> · {r.crop} · {r.qty} kg · {inr(r.offer * r.qty)}</small></div><OrderTimeline order={timeline} /></div>; })}</Card></>);
+    <div className="table-wrap">{direct.length > 0 && <table><thead><tr><th>{t('Order')}</th><th>{t('Buyer & Delivery')}</th><th>{t('Items (MOQ)')}</th><th>{t('Payment')}</th><th>{t('Status')}</th><th /></tr></thead><tbody>{direct.map((o) => <tr key={o.id}><td><b>{o.id}</b><small className="muted" style={{ display: 'block' }}>{new Date(o.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}</small></td>
+      <td><b>{o.address?.name || t('Customer')}</b>{o.address?.phone && <small className="muted"> · {o.address.phone}</small>}<small className="muted" style={{ display: 'block' }}>{[o.address?.line, o.city, o.address?.state, o.address?.pin].filter(Boolean).join(', ')}</small></td>
+      <td>{mineQty(o).map((i) => `${i.name} × ${i.qty} (MOQ ${i.moq})`).join(', ')}<small className="muted" style={{ display: 'block' }}>{inr(mineQty(o).reduce((a, i) => a + i.price * i.qty, 0))}</small></td>
+      <td><span className={`chip ${o.payment?.status === 'paid' ? 'ok' : 'warn'}`}>{o.payment?.method} · {o.payment?.status}</span></td>
+      <td><StageChip order={o} /></td><td>{getStage(o) < 6 && <button className="btn-sm" onClick={() => s.advanceOrder(o.id)}>{nextStageLabel(getStage(o))}</button>}</td></tr>)}</tbody></table>}</div></Card>
+    <Card title={t('Accepted wholesale orders')}>{acc.length === 0 && <Empty text={t('Accept a buyer request to track fulfillment here.')} />}{acc.map((r) => <div className="row-link" key={r.id}><span><b>{r.buyer}</b> <small className="muted">({r.city}) · {r.crop} · {r.qty} kg · {inr(r.offer * r.qty)}</small></span><span className={`chip ${r.status === 'completed' || r.status === 'accepted' ? 'ok' : 'warn'}`}>{t(r.status)}</span></div>)}</Card></>);
+
   return <ReviewsPanel id={me.id} />;
 }
 
@@ -358,6 +469,11 @@ export default function Dashboard() {
       </aside>
       <main className="dash-main">
         <header className="dash-head"><p className="eyebrow">{t(user.role)} {t('dashboard')}</p><h1 className="h2">{t('Namaste')}, {user.name.split(' ')[0]} 🙏</h1></header>
+        {(user.role === 'seller' || user.role === 'farmer') && user.status === 'pending' && (
+          <div className="dcard" style={{ marginBottom: 20, background: '#FFE7BA', borderColor: '#E5A93B' }}>
+            <b>⏳ {t('Verification pending')}</b> — {t('An admin must approve your account before your listings go live to buyers. You can complete your profile in the meantime.')}
+          </div>
+        )}
         {(user.role === 'seller' || user.role === 'farmer') && <RatingBanner id={user.role === 'seller' ? user.sellerId : user.farmerId || 'f1'} />}
         <AnimatePresence mode="wait"><motion.div key={user.role + tab} initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.3 }}>{tab === 'profile' ? <ProfilePanel onDeleted={() => nav('/')} /> : <View tab={tab} />}</motion.div></AnimatePresence>
       </main>
