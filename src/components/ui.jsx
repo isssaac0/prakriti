@@ -141,11 +141,24 @@ export function ProductCard({ p, i = 0, mode = 'retail' }) {
   );
 }
 
+export const ECO_HEADLINE_STATS = [
+  [165, 'trees funded'],
+  [42000, 'litres of water saved'],
+  [6800, 'food-km cut'],
+];
+
+export const ECO_MONTHLY_KG = {
+  labels: ['Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov'],
+  data: [34, 31, 40, 48, 63, 58],
+};
+
 export function EcoCounter({ big = false }) {
   const { t } = useI18n();
-  const now = useNow(250);
-  const EPOCH = Date.UTC(2026, 10, 1);
-  const kg = 128450 + Math.max(0, (now - EPOCH) / 1000) * 0.06;
+  const communityEcoKg = useStore((s) => s.communityEcoKg || 0);
+  const now = useNow(5000);
+  const EPOCH = Date.UTC(2026, 11, 1);
+  // Sum of Jun-Nov monthly totals (274 kg) + steady ~1.9 kg/day Nov run-rate + real DB eco_contributions
+  const kg = 274 + communityEcoKg + Math.max(0, (now - EPOCH) / 1000) * 0.000022;
   return (
     <div className={`eco-counter ${big ? 'big' : ''}`}>
       <span className="live"><i /> {t('LIVE')}</span>
@@ -197,7 +210,13 @@ export function BarChart({ data, labels, color = 'var(--sun)' }) {
   return (
     <div className="bars">
       {data.map((v, i) => (
-        <div key={i} className="bar-col"><motion.div className="bar" style={{ background: color }} initial={{ height: 0 }} whileInView={{ height: `${(v / max) * 100}%` }} viewport={{ once: true }} transition={{ duration: 0.9, delay: i * 0.06 }} /><span>{labels[i]}</span></div>
+        <div key={i} className="bar-col">
+          <small className="bar-val">{v}</small>
+          <div className="bar-track">
+            <motion.div className="bar" style={{ background: color }} initial={{ height: 0 }} whileInView={{ height: `${(v / max) * 100}%` }} viewport={{ once: true }} transition={{ duration: 0.9, delay: i * 0.06 }} />
+          </div>
+          <span>{labels[i]}</span>
+        </div>
       ))}
     </div>
   );
@@ -234,4 +253,31 @@ export function Confetti({ run }) {
 export const LeafLogo = ({ size = 28 }) => (
   <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden="true"><path d="M5 27C5 13 13 5 27 5c0 14-8 22-20 22Z" fill="#F2A93B" /><path d="M5 27C11 19 16 15 22 11" stroke="#0F3D2A" strokeWidth="2" strokeLinecap="round" fill="none" /></svg>
 );
+
+const METHOD_NAMES = { upi: 'UPI', netbanking: 'Netbanking', card: 'Card', wallet: 'Wallet' };
+const fmtMethod = (m, t) => { const k = String(m || '').trim().toLowerCase(); return !k || k === 'original method' || k === 'online' ? t('Original payment method') : (METHOD_NAMES[k] || m); };
+
+export function RefundModal({ m, club, onClose, onRefund }) {
+  const { t, L } = useI18n(); const [phase, setPhase] = useState('confirm'); const [res, setRes] = useState(null); const timer = useRef();
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const fromVault = m.status === 'credited';
+  const go = () => { setPhase('processing'); timer.current = setTimeout(async () => { const r = await onRefund(m.id); setRes(r); setPhase(r.ok ? 'done' : 'error'); }, 600); };
+  return (
+    <motion.div className="pay-scrim" data-lenis-prevent initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => phase !== 'processing' && onClose()}>
+      <motion.div className="modal" initial={{ y: 40, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 30, opacity: 0 }} onClick={(e) => e.stopPropagation()}>
+        {phase === 'confirm' && <>
+          <h3 className="h3">{t('Request a refund')}</h3>
+          <p>{club ? L(club.title) : ''}</p>
+          <div className="sum"><span>{t('Refund amount')}</span><b>{inr(m.amount)}</b></div>
+          <div className="sum"><span>{t('Refund to')}</span><b>{fmtMethod(m.method, t)}{m.txn ? ` · ${m.txn.slice(0, 12)}…` : ''}</b></div>
+          <p className="muted small">{fromVault ? t('This removes the credit from your Vault and sends the money back to your original payment method (3–5 working days).') : t('You will leave the club and the money goes back to your original payment method (3–5 working days).')}</p>
+          <div className="row-btns"><button className="btn btn-dark" onClick={go}><span className="btn-fill" /><span className="btn-txt">{t('Confirm refund')}</span></button><button className="link" onClick={onClose}>{t('Keep my place')}</button></div>
+        </>}
+        {phase === 'processing' && <div className="pay-state"><div className="spinner" /><h4>{t('Initiating refund…')}</h4></div>}
+        {phase === 'done' && <div className="pay-state"><svg className="tick" viewBox="0 0 52 52"><circle cx="26" cy="26" r="24" /><path d="M14 27l8 8 16-17" /></svg><h4>{t('Refund initiated')}</h4><p><b>{inr(res.amount)}</b> {t('refunded')}{METHOD_NAMES[String(res.method || '').toLowerCase()] ? ` · ${METHOD_NAMES[String(res.method).toLowerCase()]}` : ''}</p><p className="muted small">{t('Your refund will reflect in 3–5 working days.')}</p><small className="mono">{t('Reference')}: {res.ref}</small><button className="btn btn-dark" onClick={onClose}><span className="btn-fill" /><span className="btn-txt">{t('Done')}</span></button></div>}
+        {phase === 'error' && <div className="pay-state"><svg className="cross" viewBox="0 0 52 52"><circle cx="26" cy="26" r="24" /><path d="M17 17l18 18M35 17L17 35" /></svg><h4>{t('Refund not possible')}</h4><p>{t(res.error)}</p><button className="link" onClick={onClose}>{t('Close')}</button></div>}
+      </motion.div>
+    </motion.div>
+  );
+}
 export { Link };

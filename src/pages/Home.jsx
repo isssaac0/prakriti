@@ -5,7 +5,7 @@ import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import HeroScene from '../components/HeroScene';
 import EcoGlobe from '../components/EcoGlobe';
 import Orbit from '../components/Orbit';
-import { Btn, Marquee, ProductCard, Words, useReveals, EcoCounter, useBuyer } from '../components/ui';
+import { Btn, Marquee, ProductCard, Words, useReveals, EcoCounter, ECO_HEADLINE_STATS, useBuyer } from '../components/ui';
 import { useStore, inr } from '../store';
 import { useI18n } from '../i18n';
 import { ARTICLES, RECIPES } from '../data/content';
@@ -161,9 +161,7 @@ export default function Home({ ready }) {
             <p className="lead light" data-reveal>{t('Jute bags, banana-leaf wraps, paper-pulp trays and returnable glass jars. Watch our impact meter tick up in real time.')}</p>
             <EcoCounter />
             <div className="eco-mini">
-              <div><b data-count="9400">0</b><span>{t('trees funded')}</span></div>
-              <div><b data-count="2100000">0</b><span>{t('litres of water saved')}</span></div>
-              <div><b data-count="86000">0</b><span>{t('food-km cut')}</span></div>
+              {ECO_HEADLINE_STATS.map(([n, l]) => <div key={l}><b data-count={n}>0</b><span>{t(l)}</span></div>)}
             </div>
             <Btn to="/eco" variant="sun">{t('See our full impact')} →</Btn>
           </div>
