@@ -15,11 +15,12 @@ const profile = (s, f) => ({ id: s.id, name: s.name, owner: s.owner, city: s.cit
 
 /** One public call that hydrates the storefront. */
 r.get('/bootstrap', auth(false), ah(async (req, res) => {
-  const [products, cats, offers, clubs, sellers, farmers, reviews, coupons] = await Promise.all([
-    listProducts(), q('SELECT * FROM categories'), q('SELECT * FROM farmer_offers'), q('SELECT * FROM food_clubs ORDER BY created_at DESC'),
+  const [products, cats, offers, clubs, sellers, farmers, reviews, coupons, ecoSum] = await Promise.all([
+    listProducts(), q('SELECT * FROM categories'), q('SELECT * FROM farmer_offers'), q("SELECT * FROM food_clubs WHERE status<>'CANCELLED' ORDER BY created_at DESC, id ASC"),
     q('SELECT * FROM seller_profiles'), q('SELECT * FROM farmer_profiles'),
     q('SELECT id,target_id,rating,text,author,city,verified,created_at FROM reviews ORDER BY created_at DESC LIMIT 500'),
     q('SELECT * FROM coupons WHERE owner_user_id IS NULL AND active AND (expires_at IS NULL OR expires_at>now()) ORDER BY created_at'),
+    q("SELECT COALESCE(sum(amount),0) kg FROM eco_contributions WHERE kind='plastic_saved_kg'"),
   ]);
   ok(res, {
     config: { demo: config.demo, razorpay: razorpayEnabled(), razorpayKeyId: config.razorpay.keyId || null },
@@ -29,10 +30,11 @@ r.get('/bootstrap', auth(false), ah(async (req, res) => {
     sellers: sellers.rows.map((s) => profile(s, 'seller')), farmers: farmers.rows.map((f) => profile(f, 'farmer')),
     reviews: reviews.rows.map((x) => ({ id: x.id, sellerId: x.target_id, rating: x.rating, text: x.text, user: x.author, city: x.city, verified: x.verified, date: new Date(x.created_at).toISOString().slice(0, 10) })),
     coupons: coupons.rows.map(couponShape),
+    ecoKg: Math.round((ecoSum.rows[0]?.kg || 0) * 100) / 100,
   });
 }));
 export const couponShape = (c) => ({ code: c.code, type: c.type, value: c.value, max: c.max_discount, min: c.min_purchase, active: c.active, uses: c.uses, label: { en: c.label_en, hi: c.label_hi || c.label_en } });
-export const clubShape = (c) => ({ id: c.id, pid: c.product_id, title: { en: c.title_en, hi: c.title_hi }, area: c.area, host: c.host_name, target: c.target, members: c.members, price: c.price, closesAt: new Date(c.closes_at).getTime(), status: { OPEN: 'open', FILLED: 'filled', SUCCESSFUL: 'success', FAILED: 'failed', EXPIRED: 'failed', CANCELLED: 'failed' }[c.status] });
+export const clubShape = (c) => ({ id: c.id, pid: c.product_id, farmerId: c.farmer_id || null, hostUserId: c.host_user_id || null, qtyPerMember: c.qty_per_member || 1, moq: c.moq_units || null, title: { en: c.title_en, hi: c.title_hi }, area: c.area, host: c.host_name, target: c.target, members: c.members, price: c.price, closesAt: new Date(c.closes_at).getTime(), status: { OPEN: 'open', FILLED: 'filled', SUCCESSFUL: 'success', FAILED: 'failed', EXPIRED: 'failed', CANCELLED: 'failed' }[c.status] });
 
 r.get('/products', ah(async (req, res) => {
   const f = parse(z.object({ cat: z.string().optional(), q: z.string().max(60).optional(), seller: z.string().optional(), featured: z.enum(['true', 'false']).optional(), sort: z.enum(['price_asc', 'price_desc', 'rating', 'new']).optional() }), req.query);
@@ -202,10 +204,38 @@ farmers.put('/me/offers/:pid', approved, ah(async (req, res) => {
   const p = (await q('SELECT id FROM products WHERE id=$1 AND active', [req.params.pid])).rows[0]; if (!p) throw new HttpError(404, 'Product not found', 'NOT_FOUND');
   const ex = (await q('SELECT farmer_id FROM farmer_offers WHERE product_id=$1', [p.id])).rows[0];
   if (ex && ex.farmer_id !== fid(req)) throw new HttpError(403, 'This offer belongs to another farmer', 'FORBIDDEN');
-  if (!ex && (!b.price || !b.moq)) throw new HttpError(400, 'price and moq are required to create an offer', 'VALIDATION');
-  await q(`INSERT INTO farmer_offers(product_id,farmer_id,price,moq,days,stock,active) VALUES ($1,$2,$3,$4,COALESCE($5,'3–5'),COALESCE($6,0),COALESCE($7,TRUE))
-    ON CONFLICT (product_id) DO UPDATE SET price=COALESCE($3,farmer_offers.price), moq=COALESCE($4,farmer_offers.moq), days=COALESCE($5,farmer_offers.days), stock=COALESCE($6,farmer_offers.stock), active=COALESCE($7,farmer_offers.active)`, [p.id, fid(req), b.price, b.moq, b.days, b.stock, b.active]);
+  if (ex) {
+    await q(`UPDATE farmer_offers SET price=COALESCE($2,price), moq=COALESCE($3,moq), days=COALESCE($4,days), stock=COALESCE($5,stock), active=COALESCE($6,active) WHERE product_id=$1`,
+      [p.id, b.price ?? null, b.moq ?? null, b.days ?? null, b.stock ?? null, b.active ?? null]);
+  } else {
+    if (!b.price || !b.moq) throw new HttpError(400, 'price and moq are required to create an offer', 'VALIDATION');
+    await q(`INSERT INTO farmer_offers(product_id,farmer_id,price,moq,days,stock,active) VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+      [p.id, fid(req), b.price, b.moq, b.days || '3–5', b.stock ?? 0, b.active ?? true]);
+  }
   ok(res, offerShape((await q('SELECT * FROM farmer_offers WHERE product_id=$1', [p.id])).rows[0]));
+}));
+farmers.delete('/me/offers/:pid', approved, ah(async (req, res) => {
+  if (!fid(req)) throw new HttpError(403, 'Farmers only', 'FORBIDDEN');
+  const ex = (await q('SELECT farmer_id FROM farmer_offers WHERE product_id=$1', [req.params.pid])).rows[0];
+  if (!ex) throw new HttpError(404, 'Offer not found', 'NOT_FOUND');
+  if (ex.farmer_id !== fid(req)) throw new HttpError(403, 'This offer belongs to another farmer', 'FORBIDDEN');
+  const clubsOpen = (await q("SELECT 1 FROM food_clubs WHERE product_id=$1 AND status IN ('OPEN','FILLED') LIMIT 1", [req.params.pid])).rowCount;
+  if (clubsOpen) throw new HttpError(409, 'Cannot delete while an active Food Club exists for this offer — pause it instead', 'ACTIVE_CLUB_EXISTS');
+  await tx(async (c) => {
+    await c.query('DELETE FROM farmer_offers WHERE product_id=$1 AND farmer_id=$2', [req.params.pid, fid(req)]);
+    const prod = (await c.query('SELECT seller_id FROM products WHERE id=$1', [req.params.pid])).rows[0];
+    if (prod?.seller_id === fid(req)) {
+      await c.query('DELETE FROM cart_items WHERE product_id=$1', [req.params.pid]);
+      const refs = (await c.query('SELECT 1 FROM order_items WHERE product_id=$1 UNION ALL SELECT 1 FROM food_clubs WHERE product_id=$1 LIMIT 1', [req.params.pid])).rowCount;
+      if (refs) await c.query('UPDATE products SET active=FALSE WHERE id=$1', [req.params.pid]);
+      else {
+        await c.query('DELETE FROM product_images WHERE product_id=$1', [req.params.pid]);
+        await c.query('DELETE FROM product_certifications WHERE product_id=$1', [req.params.pid]);
+        await c.query('DELETE FROM products WHERE id=$1', [req.params.pid]);
+      }
+    }
+  });
+  ok(res, { deleted: true, pid: req.params.pid });
 }));
 farmers.get('/me/requests', ah(async (req, res) => ok(res, (await q('SELECT id,buyer,city,crop,qty,offer,status FROM buyer_requests WHERE farmer_id=$1 ORDER BY id DESC', [fid(req)])).rows)));
 farmers.patch('/requests/:id', approved, ah(async (req, res) => {

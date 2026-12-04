@@ -1,9 +1,9 @@
 import { useMemo, useRef, useState } from 'react';
-import { Link, Navigate, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useStore, inr, getStage, useNow, rid, isLive, vaultOf } from '../store';
 import { useI18n } from '../i18n';
-import { Stars, OrderTimeline, LineChart, BarChart, Donut, useReveals, useSellerRating, EcoCounter, RatingBadge } from '../components/ui';
+import { Stars, OrderTimeline, LineChart, BarChart, Donut, useReveals, useSellerRating, EcoCounter, RatingBadge, RefundModal } from '../components/ui';
 import LocationPicker from '../components/LocationPicker';
 import { CATS, SELLERS, STAGES, MANDI, FARMERS, CAT_STYLE, CITIES, STATES, FARM_PRODUCE } from '../data/catalog';
 import { GALLERY } from '../data/gallery';
@@ -37,8 +37,8 @@ const ModeLine = ({ i, t }) => <div className="sl-sub">{i.mode === 'farmer' ? <s
 const partyId = (i) => (i.mode === 'farmer' ? i.farmerId : i.sellerId);
 
 /* ============ CUSTOMER ============ */
-function Customer({ tab }) {
-  const { t, lang } = useI18n(); const s = useStore(); const [sel, setSel] = useState(null);
+function Customer({ tab, onTab }) {
+  const { t, lang, L } = useI18n(); const s = useStore(); const [sel, setSel] = useState(null); const [refundFor, setRefundFor] = useState(null);
   const mine = s.orders.filter((o) => o.userId === s.user.id); const active = mine.find((o) => o.id === sel) || mine[0];
   const subs = s.subs.filter((x) => x.userId === s.user.id);
   const spent = mine.reduce((a, o) => a + o.total, 0); const saved = mine.reduce((a, o) => a + o.discount, 0);
@@ -49,7 +49,10 @@ function Customer({ tab }) {
   if (tab === 'overview') return (<>
     <div className="kpis"><Stat icon="📦" label={t('Orders')} value={mine.length} /><Stat icon="💸" label={t('Total spent')} value={inr(spent)} /><Stat icon="🎁" label={t('Saved with coupons')} value={inr(saved)} tone="good" /><Stat icon="🌿" label={t('Green points')} value={s.points} sub={`${s.spins} ${t('spins')}`} /></div>
     <div className="dgrid"><Card title={t('Live order')}>{active ? <><p className="mono">{active.id} · {inr(active.total)}</p><OrderTimeline order={active} /></> : <Empty text={t('No orders yet')} />}</Card>
-      <Card title={t('Rate your sellers')}>{toReview.length ? toReview.map((id) => <Link className="row-link" to={link(id)} key={id}><span>{id[0] === 'f' ? '🧑‍🌾' : '⭐'} {nameOf(id)} <RatingBadge id={id} label={false} link={false} /></span><small>{t('Write a review')} →</small></Link>) : <Empty text={t('Delivered orders can be reviewed here')} />}</Card></div></>);
+      <Card title={t('Rate your sellers')}>{toReview.length ? toReview.map((id) => <Link className="row-link" to={link(id)} key={id}><span>{id[0] === 'f' ? '🧑‍🌾' : '⭐'} {nameOf(id)} <RatingBadge id={id} label={false} link={false} /></span><small>{t('Write a review')} →</small></Link>) : <Empty text={t('Delivered orders can be reviewed here')} />}</Card></div>
+    <Card title={t('Food Club Vault')} right={<button type="button" className="btn-sm sun" onClick={() => onTab('clubs')}>{t('Vault history & refunds')} →</button>}>
+      <div className="row-link"><span>🏦 <b>{inr(vault.balance)}</b> <small className="muted">· {t('Credited when a club misses its deadline')}</small></span><small>{myMem.filter(isLive).length} {t('active clubs')}</small></div>
+    </Card></>);
   if (tab === 'orders') return (
     <div className="dgrid orders-grid"><Card title={t('Your orders')} className="olist">{mine.length === 0 && <Empty text={t('No orders yet')} />}{mine.map((o) => <button key={o.id} className={`orow ${active?.id === o.id ? 'on' : ''}`} onClick={() => setSel(o.id)}><div><b>{o.id}</b><small>{new Date(o.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })} · {o.items.length} {t('items')}{o.items.some((i) => i.mode === 'farmer') ? ' · 🧑‍🌾' : ''}</small></div><div className="r"><b>{inr(o.total)}</b><StageChip order={o} /></div></button>)}</Card>
       {active && <Card title={`${t('Tracking')} · ${active.id}`}><OrderTimeline order={active} />
@@ -64,9 +67,10 @@ function Customer({ tab }) {
   return (<><div className="kpis two"><Stat icon="🏦" label={t('Vault balance')} value={inr(vault.balance)} tone="good" sub={t('Credited when a club misses its deadline')} /><Stat icon="🤝" label={t('Clubs joined')} value={myMem.filter(isLive).length} /></div>
     <div className="dgrid"><Card title={t('My Food Clubs')} right={<Link to="/clubs" className="btn-sm sun">{t('Browse clubs')}</Link>}>{myMem.length === 0 && <Empty icon="🤝" text={t('You have not joined any club yet.')} />}
       {myMem.map((m) => { const c = s.clubs.find((x) => x.id === m.clubId); const p = c && s.products.find((x) => x.id === c.pid); if (!c || !p) return null;
-        return <div className="row-link" key={m.id}><span>{p.emoji} {c.title[lang]}</span><small>{inr(m.amount)} · {m.status === 'active' ? `${c.members}/${c.target} · ${t('Collecting')}` : m.status === 'confirmed' ? t('Unlocked') : m.status === 'credited' ? t('Credited to Vault') : t('Refunded')}</small></div>; })}
-      {myMem.length > 0 && <Link to="/clubs" className="link">{t('Request refunds on the Clubs page')} →</Link>}</Card>
-    <Card title={t('Vault history')}>{vault.history.length === 0 ? <Empty icon="🏦" text={t('No Vault activity yet.')} /> : <div className="vault-hist">{vault.history.map((h) => <div className="row-link" key={h.id}><span>{h.note}<small className="muted"> · {new Date(h.ts).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}</small></span><b className={h.amount >= 0 ? 'pos' : 'neg'}>{h.amount >= 0 ? '+' : '−'}{inr(Math.abs(h.amount))}</b></div>)}</div>}</Card></div></>);
+        return <div className="row-link" key={m.id}><span>{p.emoji} {L(c.title)} <small className="muted">· {inr(m.amount)} · {m.status === 'active' ? `${c.members}/${c.target} · ${t('Collecting')}` : m.status === 'confirmed' ? t('Unlocked') : m.status === 'credited' ? t('Credited to Vault') : t('Refunded')}</small></span>
+          {(m.status === 'active' || m.status === 'credited') && <button type="button" className="btn-sm" onClick={() => setRefundFor(m)}>↩ {m.status === 'credited' ? t('Refund to bank / method') : t('Request refund')}</button>}</div>; })}</Card>
+    <Card title={t('Vault history')}>{vault.history.length === 0 ? <Empty icon="🏦" text={t('No Vault activity yet.')} /> : <div className="vault-hist">{vault.history.map((h) => <div className="row-link" key={h.id}><span>{h.note}<small className="muted"> · {new Date(h.ts).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}</small></span><b className={h.amount >= 0 ? 'pos' : 'neg'}>{h.amount >= 0 ? '+' : '−'}{inr(Math.abs(h.amount))}</b></div>)}</div>}</Card></div>
+    <AnimatePresence>{refundFor && <RefundModal key="refund" m={refundFor} club={s.clubs.find((c) => c.id === refundFor.clubId)} onClose={() => setRefundFor(null)} onRefund={s.refundMembership} />}</AnimatePresence></>);
 }
 
 /* ============ SELLER ============ */
@@ -95,6 +99,46 @@ function Seller({ tab }) {
 }
 
 /* ============ FARMER ============ */
+function OfferRow({ p, o, lang, t, onSave, onDelete }) {
+  const [d, setD] = useState({ price: String(o.price), moq: String(o.moq), stock: String(o.stock ?? 0) });
+  const [confirmDel, setConfirmDel] = useState(false);
+  const dirty = Number(d.price) !== o.price || Number(d.moq) !== o.moq || Number(d.stock) !== (o.stock ?? 0);
+  const commit = async () => {
+    const price = Number(d.price); const moq = parseInt(d.moq, 10); const stock = parseInt(d.stock, 10);
+    if (!(price > 0) || !(moq >= 1) || !(stock >= 0)) return;
+    const r = await onSave(p.id, { price, moq, stock });
+    if (r?.ok !== false) useStore.getState().notify(t('Offer updated'));
+  };
+  return (
+    <tr>
+      <td>{p.emoji} {lang === 'hi' ? p.hi : p.en}<small className="muted"> / {p.unit}</small></td>
+      <td>{inr(p.price)}</td>
+      <td><input className="mini" type="number" min="1" value={d.price} onChange={(e) => setD({ ...d, price: e.target.value })} onBlur={commit} /></td>
+      <td><input className="mini" type="number" min="1" value={d.moq} onChange={(e) => setD({ ...d, moq: e.target.value })} onBlur={commit} /></td>
+      <td><input className="mini" type="number" min="0" value={d.stock} onChange={(e) => setD({ ...d, stock: e.target.value })} onBlur={commit} /></td>
+      <td className="row-btns">
+        {dirty && <button type="button" className="btn-sm" onClick={commit}>{t('Save')}</button>}
+        <button type="button" className={`btn-sm ${o.active ? 'sun' : ''}`} onClick={async () => {
+          const r = await onSave(p.id, { active: !o.active });
+          if (r?.ok !== false) useStore.getState().notify(o.active ? t('Offer paused') : t('Offer live'));
+        }}>{o.active ? t('Live') : t('Paused')}</button>
+        {confirmDel ? (
+          <>
+            <button type="button" className="btn-sm danger" onClick={async () => {
+              const r = await onDelete(p.id);
+              if (r?.ok !== false) useStore.getState().notify(t('Direct-sale offer deleted'));
+              setConfirmDel(false);
+            }}>{t('Confirm delete')}</button>
+            <button type="button" className="btn-sm" onClick={() => setConfirmDel(false)}>{t('Cancel')}</button>
+          </>
+        ) : (
+          <button type="button" className="btn-sm danger" onClick={() => setConfirmDel(true)}>🗑 {t('Delete')}</button>
+        )}
+      </td>
+    </tr>
+  );
+}
+
 function Farmer({ tab }) {
   const { t, lang } = useI18n(); const s = useStore();
   const me = s.farmers.find((f) => f.id === s.user.farmerId) || FARMERS.find((f) => f.id === s.user.farmerId) || { id: s.user.farmerId, name: s.user.name, village: s.user.city || 'India', state: '' };
@@ -166,13 +210,9 @@ function Farmer({ tab }) {
 
   if (tab === 'crops') return (<div className="dgrid">
     <Card title={t('Direct-sale offers (with MOQ)')} className="wide">
-      <p className="muted small">{t('Customers can buy these straight from you in the Shop. Adjust price, MOQ, available stock, or pause anytime.')}</p>
+      <p className="muted small">{t('Customers can buy these straight from you in the Shop. Adjust price, MOQ, available stock, pause, or delete anytime.')}</p>
       {myOffers.length === 0 ? <Empty icon="📦" text={t('You have no live direct offers yet — add one below to start selling to customers.')} /> : (
-        <div className="table-wrap"><table><thead><tr><th>{t('Product')}</th><th>{t('Retail price')}</th><th>{t('Your price (₹)')}</th><th>{t('MOQ')}</th><th>{t('Stock')}</th><th>{t('Active')}</th></tr></thead><tbody>{myOffers.map((p) => { const o = s.offers[p.id]; return <tr key={p.id}><td>{p.emoji} {lang === 'hi' ? p.hi : p.en}<small className="muted"> / {p.unit}</small></td><td>{inr(p.price)}</td>
-          <td><input className="mini" type="number" value={o.price} onChange={(e) => s.setOffer(p.id, { price: Math.max(1, +e.target.value) })} /></td>
-          <td><input className="mini" type="number" value={o.moq} onChange={(e) => s.setOffer(p.id, { moq: Math.max(1, +e.target.value) })} /></td>
-          <td><input className="mini" type="number" value={o.stock ?? 0} onChange={(e) => s.setOffer(p.id, { stock: Math.max(0, +e.target.value) })} /></td>
-          <td><button className={`btn-sm ${o.active ? 'sun' : ''}`} onClick={() => s.setOffer(p.id, { active: !o.active })}>{o.active ? t('Live') : t('Paused')}</button></td></tr>; })}</tbody></table></div>
+        <div className="table-wrap"><table><thead><tr><th>{t('Product')}</th><th>{t('Retail price')}</th><th>{t('Your price (₹)')}</th><th>{t('MOQ')}</th><th>{t('Stock')}</th><th>{t('Actions')}</th></tr></thead><tbody>{myOffers.map((p) => <OfferRow key={`${p.id}-${s.offers[p.id].price}-${s.offers[p.id].moq}-${s.offers[p.id].stock}`} p={p} o={s.offers[p.id]} lang={lang} t={t} onSave={s.setOffer} onDelete={s.deleteOffer} />)}</tbody></table></div>
       )}
     </Card>
 
@@ -449,7 +489,7 @@ function ProfilePanel({ onDeleted }) {
 }
 
 const TABS = {
-  customer: [['overview', 'Overview', '🏡'], ['orders', 'Orders & Tracking', '📦'], ['subs', 'Subscriptions', '🔁'], ['rewards', 'Rewards & Coupons', '🎁'], ['clubs', 'My Clubs', '🤝'], ['profile', 'Profile & Settings', '👤']],
+  customer: [['overview', 'Overview', '🏡'], ['orders', 'Orders & Tracking', '📦'], ['subs', 'Subscriptions', '🔁'], ['rewards', 'Rewards & Coupons', '🎁'], ['clubs', 'Clubs & Vault', '🏦'], ['profile', 'Profile & Settings', '👤']],
   seller: [['overview', 'Overview', '🏡'], ['products', 'Products & Inventory', '🧺'], ['orders', 'Orders', '📦'], ['reviews', 'Ratings & Reviews', '⭐'], ['profile', 'Profile & Settings', '👤']],
   farmer: [['overview', 'Overview', '🏡'], ['crops', 'Harvests & Direct Offers', '🌾'], ['orders', 'Direct Orders', '📦'], ['buyers', 'Wholesale Requests', '🤝'], ['reviews', 'Ratings & Reviews', '⭐'], ['profile', 'Profile & Settings', '👤']],
   admin: [['overview', 'Overview', '🏡'], ['users', 'Users', '👥'], ['catalog', 'Sellers & Products', '🏪'], ['orders', 'Orders', '📦'], ['coupons', 'Coupons', '🎟️'], ['analytics', 'Analytics', '📈'], ['profile', 'Profile & Settings', '👤']],
@@ -457,9 +497,13 @@ const TABS = {
 const VIEW = { customer: Customer, seller: Seller, farmer: Farmer, admin: Admin };
 
 export default function Dashboard() {
-  const { t } = useI18n(); const { user, logout } = useStore(); const [tab, setTab] = useState('overview'); const nav = useNavigate();
+  const { t } = useI18n(); const { user, logout } = useStore(); const nav = useNavigate();
+  const [params, setParams] = useSearchParams();
   if (!user) return <Navigate to="/auth" replace />;
   const View = VIEW[user.role]; const tabs = TABS[user.role];
+  const reqTab = params.get('tab');
+  const tab = tabs.some(([id]) => id === reqTab) ? reqTab : 'overview';
+  const setTab = (next) => setParams(next === 'overview' ? {} : { tab: next }, { replace: true });
   return (
     <div className="page wrap dash">
       <aside className="dash-side">
@@ -475,7 +519,7 @@ export default function Dashboard() {
           </div>
         )}
         {(user.role === 'seller' || user.role === 'farmer') && <RatingBanner id={user.role === 'seller' ? user.sellerId : user.farmerId || 'f1'} />}
-        <AnimatePresence mode="wait"><motion.div key={user.role + tab} initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.3 }}>{tab === 'profile' ? <ProfilePanel onDeleted={() => nav('/')} /> : <View tab={tab} />}</motion.div></AnimatePresence>
+        <AnimatePresence mode="wait"><motion.div key={user.role + tab} initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.3 }}>{tab === 'profile' ? <ProfilePanel onDeleted={() => nav('/')} /> : <View tab={tab} onTab={setTab} />}</motion.div></AnimatePresence>
       </main>
     </div>
   );

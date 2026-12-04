@@ -11,7 +11,7 @@ export default function Shop() {
   const [buy, setBuy] = useState('retail'); const [q, setQ] = useState(sp.get('q') || ''); const [sort, setSort] = useState('feat'); const [seller, setSeller] = useState('all');
   useReveals(root, [lang]);
   const list = useMemo(() => {
-    let r = products.filter((p) => (cat === 'all' || p.cat === cat) && (buy === 'retail' || offers[p.id]?.active) && (seller === 'all' || p.seller === seller) && (p.en + p.hi + p.origin).toLowerCase().includes(q.toLowerCase()));
+    let r = products.filter((p) => (cat === 'all' || p.cat === cat) && (buy === 'retail' ? (!p.seller?.startsWith('f') || offers[p.id]?.active) : offers[p.id]?.active) && (seller === 'all' || p.seller === seller) && (p.en + p.hi + p.origin).toLowerCase().includes(q.toLowerCase()));
     if (sort === 'low') r = [...r].sort((a, b) => a.price - b.price); if (sort === 'high') r = [...r].sort((a, b) => b.price - a.price); if (sort === 'rate') r = [...r].sort((a, b) => b.rating - a.rating);
     return r;
   }, [products, cat, q, sort, seller, buy, offers]);

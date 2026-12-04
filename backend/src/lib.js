@@ -76,6 +76,7 @@ export const approved = (req, _res, next) => (req.user.status === 'active' ? nex
 export function errorHandler(err, req, res, _next) { // eslint-disable-line
   if (err instanceof ZodError) return res.status(400).json({ ok: false, error: { message: err.issues.map((i) => `${i.path.join('.') || 'input'}: ${i.message}`).join('; '), code: 'VALIDATION' } });
   if (err instanceof HttpError) return res.status(err.status).json({ ok: false, error: { message: err.message, code: err.code } });
+  if (err?.statusCode && err?.error?.description) return res.status(err.statusCode >= 400 && err.statusCode < 500 ? 400 : 502).json({ ok: false, error: { message: err.error.description, code: err.error.code || 'GATEWAY_ERROR' } });
   if (err.type === 'entity.parse.failed') return res.status(400).json({ ok: false, error: { message: 'Malformed JSON body', code: 'BAD_JSON' } });
   if (err.code === '22P02') return res.status(400).json({ ok: false, error: { message: 'Invalid identifier', code: 'VALIDATION' } });
   if (err.code === '23505') return res.status(409).json({ ok: false, error: { message: 'That already exists', code: 'DUPLICATE' } });

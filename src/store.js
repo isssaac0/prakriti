@@ -48,7 +48,7 @@ export const useStore = create(
       return {
         lang: 'en', token: null, user: null, ready: false, config: { demo: false, razorpay: false },
         cart: [], couponCode: null, coupons: [], offers: {}, myCoupons: [], orders: [], subs: [], clubs: [], memberships: [], vault: {},
-        reviews: [], points: 0, spins: 0, quizDone: false, claimed: [], products: [], sellers: [], farmers: [], users: [], harvests: [], requests: [], settlements: [], ecoSaved: 0,
+        reviews: [], points: 0, spins: 0, quizDone: false, claimed: [], products: [], sellers: [], farmers: [], users: [], harvests: [], requests: [], settlements: [], ecoSaved: 0, communityEcoKg: 0,
         toast: null, cartOpen: false,
 
         setLang: (lang) => set({ lang }),
@@ -60,7 +60,7 @@ export const useStore = create(
           setToken(get().token);
           const d = await guard(() => GET('/bootstrap'), true);
           if (d.ok === false) { set({ ready: true }); get().notify(d.error, 'err'); return; }
-          set({ products: d.products, offers: d.offers, clubs: d.clubs, reviews: d.reviews, coupons: d.coupons, sellers: d.sellers || [], farmers: d.farmers || [], config: d.config, ready: true });
+          set({ products: d.products, offers: d.offers, clubs: d.clubs, reviews: d.reviews, coupons: d.coupons, sellers: d.sellers || [], farmers: d.farmers || [], communityEcoKg: d.ecoKg || 0, config: d.config, ready: true });
           if (get().token) await get().refreshUser();
         },
         // reload everything that belongs to the signed-in user (role-scoped on the server)
@@ -79,7 +79,7 @@ export const useStore = create(
             set(next);
           } catch (e) { if (e.status === 401) get().logout(); }
         },
-        refreshCatalog: async () => { const d = await guard(() => GET('/bootstrap'), true); if (d.ok !== false) set({ products: d.products, offers: { ...d.offers, ...(get().user?.role === 'farmer' ? get().offers : {}) }, clubs: d.clubs, reviews: d.reviews, sellers: d.sellers || get().sellers, farmers: d.farmers || get().farmers }); },
+        refreshCatalog: async () => { const d = await guard(() => GET('/bootstrap'), true); if (d.ok !== false) set({ products: d.products, offers: { ...d.offers, ...(get().user?.role === 'farmer' ? get().offers : {}) }, clubs: d.clubs, reviews: d.reviews, sellers: d.sellers || get().sellers, farmers: d.farmers || get().farmers, communityEcoKg: d.ecoKg ?? get().communityEcoKg }); },
         // light status re-check so a seller/farmer sees admin approval without reloading the page
         syncSession: async () => {
           const u = get().user; if (!u || !get().token) return;
@@ -95,7 +95,7 @@ export const useStore = create(
         pollCatalog: async () => {
           const d = await guard(() => GET('/bootstrap'), true); if (d.ok === false) return;
           const s = get();
-          const next = { products: d.products, offers: { ...d.offers, ...(s.user?.role === 'farmer' ? s.offers : {}) }, clubs: d.clubs, reviews: d.reviews, sellers: d.sellers || s.sellers, farmers: d.farmers || s.farmers };
+          const next = { products: d.products, offers: { ...d.offers, ...(s.user?.role === 'farmer' ? s.offers : {}) }, clubs: d.clubs, reviews: d.reviews, sellers: d.sellers || s.sellers, farmers: d.farmers || s.farmers, communityEcoKg: d.ecoKg ?? s.communityEcoKg };
           const sig = (o) => JSON.stringify([o.products, o.offers, o.clubs, o.reviews, o.sellers, o.farmers]);
           if (sig(next) !== sig(s)) set(next);
         },
@@ -218,13 +218,23 @@ export const useStore = create(
         },
         refundMembership: async (mid) => { try { const r = await post(`/clubs/memberships/${mid}/refund`); await Promise.all([get().refreshUser(), get().refreshCatalog()]); return { ok: true, ...r }; } catch (e) { return { ok: false, error: errMsg(e) }; } },
         settleClubs: async () => { // server settles expired clubs; we just re-read
-          const before = get().vault[get().user?.id]?.balance || 0;
+          const uid = get().user?.id;
+          const hadVault = Boolean(uid && get().vault[uid]);
+          const before = (uid && get().vault[uid]?.balance) || 0;
           const c = await guard(() => GET('/clubs'), true); if (Array.isArray(c)) set({ clubs: c });
-          if (get().user?.role === 'customer') { const cl = await guard(() => GET('/clubs/me/memberships'), true); if (cl.memberships) { const gained = cl.vault.balance - before; set({ memberships: cl.memberships, vault: { [get().user.id]: cl.vault } }); if (gained > 0 && before >= 0) get().notify(`${inr(gained)} credited to your Vault — a club you joined did not fill in time`); } }
+          if (get().user?.role === 'customer') {
+            const cl = await guard(() => GET('/clubs/me/memberships'), true);
+            if (cl.memberships) {
+              const gained = cl.vault.balance - before;
+              set({ memberships: cl.memberships, vault: { [uid]: cl.vault } });
+              if (hadVault && gained > 0) get().notify(`${inr(gained)} credited to your Vault — a club you joined did not fill in time`);
+            }
+          }
           return 0;
         },
         fastForwardClub: async (id) => { await guard(() => post(`/clubs/${id}/dev/fast-forward`)); return get().settleClubs(); }, // development builds only
         createClub: async (c) => { const r = await guard(() => post('/clubs', c)); if (r.ok === false) return null; await get().refreshCatalog(); return r.id; },
+        deleteClub: async (id) => { const r = await guard(() => del(`/clubs/${id}`)); if (r.ok === false) return { ok: false, error: r.error }; await Promise.all([get().refreshUser(), get().refreshCatalog()]); return { ok: true, ...r }; },
 
         // ---------- reviews & rewards ----------
         addReview: async ({ sellerId, rating, text }) => { const r = await guard(() => post('/reviews', { targetId: sellerId, rating, text })); if (r.ok !== false) await get().refreshCatalog(); return r; },
@@ -242,8 +252,13 @@ export const useStore = create(
           const prev = get().offers[pid];
           set({ offers: { ...get().offers, [pid]: { fid: get().user?.farmerId, active: true, days: '3–5', stock: 100, ...prev, ...p } } });
           const r = await guard(() => put(`/farmers/me/offers/${pid}`, p));
-          if (r.ok === false) get().refreshUser();
-          else { await get().refreshCatalog(); }
+          if (r.ok === false) await Promise.all([get().refreshUser(), get().refreshCatalog()]);
+          else await Promise.all([get().refreshCatalog(), get().refreshUser()]);
+          return r;
+        },
+        deleteOffer: async (pid) => {
+          const r = await guard(() => del(`/farmers/me/offers/${pid}`));
+          if (r.ok !== false) await Promise.all([get().refreshCatalog(), get().refreshUser()]);
           return r;
         },
         addFarmerProduct: async (p) => {
