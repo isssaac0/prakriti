@@ -228,6 +228,7 @@ users.delete('/me', ah(async (req, res) => {
     await c.query('DELETE FROM password_reset_tokens WHERE user_id=$1', [uid]);
     await c.query('DELETE FROM email_verification_tokens WHERE user_id=$1', [uid]);
     await c.query('DELETE FROM user_rewards WHERE user_id=$1', [uid]);
+    await c.query('DELETE FROM coupon_redemptions WHERE code IN (SELECT code FROM coupons WHERE owner_user_id=$1)', [uid]);
     await c.query('DELETE FROM coupons WHERE owner_user_id=$1', [uid]);
 
     if (req.user.role === 'SELLER' && req.user.seller_id) {

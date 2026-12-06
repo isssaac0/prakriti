@@ -633,5 +633,10 @@ export const HI = {
  "State / UT": "राज्य / केंद्र शासित प्रदेश",
  "City / Town / Village": "शहर / कस्बा / गाँव",
  "City / Town": "शहर / कस्बा",
- "Install app": "ऐप इंस्टॉल करें"
+ "Install app": "ऐप इंस्टॉल करें",
+ "Tap a coupon below to fill the box, then click Apply (1 coupon per order).": "बॉक्स भरने के लिए नीचे किसी कूपन पर टैप करें, फिर लागू करें पर क्लिक करें (प्रति ऑर्डर 1 कूपन)।",
+ "Applied": "लागू",
+ "Reward": "इनाम",
+ "Free delivery applied": "मुफ़्त डिलीवरी लागू",
+ "Enter a coupon code": "कूपन कोड दर्ज करें"
 };

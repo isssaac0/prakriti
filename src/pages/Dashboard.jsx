@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { Fragment, useMemo, useRef, useState } from "react";
 import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import {
@@ -1781,7 +1781,14 @@ function Admin({ tab }) {
     value: 10,
     min: 499,
     max: 200,
+    usageLimit: "",
+    perUserLimit: "1",
+    expiresAt: "",
+    ownerEmail: "",
   });
+  const [allotTarget, setAllotTarget] = useState(null);
+  const [allotEmail, setAllotEmail] = useState("");
+  const [confirmDelCode, setConfirmDelCode] = useState(null);
   const [role, setRole] = useState("all");
   const gmv = s.orders.reduce((a, o) => a + o.total, 0);
   const catRev = useMemo(
@@ -1808,33 +1815,49 @@ function Admin({ tab }) {
       })),
     [s.orders, s.products, lang],
   );
-  const create = () => {
+  const create = async () => {
     const code = f.code.trim().toUpperCase();
-    if (code.length < 4 || s.coupons.some((c) => c.code === code))
-      return s.notify(t("Enter a unique code (min 4 chars)"), "err");
-    s.createCoupon({
+    if (!/^[A-Z0-9_-]{3,24}$/.test(code) || s.coupons.some((c) => c.code === code))
+      return s.notify(t("Enter a unique code (3–24 letters/numbers)"), "err");
+    if (f.type !== "ship" && !(Number(f.value) > 0))
+      return s.notify(t("Discount value must be greater than 0"), "err");
+    if (f.type === "percent" && Number(f.value) > 100)
+      return s.notify(t("Percentage must be 100 or less"), "err");
+    const uLim = f.usageLimit === "" ? undefined : Math.floor(Number(f.usageLimit));
+    if (uLim !== undefined && !(uLim >= 1))
+      return s.notify(t("Usage limit must be at least 1"), "err");
+    const pLim = f.perUserLimit === "" ? 1 : Math.floor(Number(f.perUserLimit));
+    if (pLim < 0)
+      return s.notify(t("Per-user limit must be 0 (unlimited) or more"), "err");
+    const r = await s.createCoupon({
       code,
       type: f.type,
-      value: +f.value,
-      min: +f.min,
-      max: +f.max,
+      value: f.type === "ship" ? 0 : +f.value,
+      min: Math.max(0, +f.min || 0),
+      max: f.type === "percent" ? Math.max(0, +f.max || 0) : 0,
+      usageLimit: uLim,
+      perUserLimit: pLim,
+      expiresAt: f.expiresAt ? new Date(f.expiresAt).toISOString() : undefined,
+      ownerEmail: f.ownerEmail.trim() || undefined,
       label: {
         en:
           f.type === "percent"
-            ? `${f.value}% off (min ₹${f.min})`
+            ? `${f.value}% off${+f.min > 0 ? ` (min ₹${f.min})` : ""}${+f.max > 0 ? ` · up to ₹${f.max}` : ""}`
             : f.type === "flat"
-              ? `₹${f.value} off (min ₹${f.min})`
-              : "Free delivery",
+              ? `₹${f.value} off${+f.min > 0 ? ` (min ₹${f.min})` : ""}`
+              : `Free delivery${+f.min > 0 ? ` (min ₹${f.min})` : ""}`,
         hi:
           f.type === "percent"
-            ? `${f.value}% छूट (न्यूनतम ₹${f.min})`
+            ? `${f.value}% छूट${+f.min > 0 ? ` (न्यूनतम ₹${f.min})` : ""}`
             : f.type === "flat"
-              ? `₹${f.value} की छूट (न्यूनतम ₹${f.min})`
+              ? `₹${f.value} की छूट${+f.min > 0 ? ` (न्यूनतम ₹${f.min})` : ""}`
               : "मुफ़्त डिलीवरी",
       },
     });
-    setF({ ...f, code: "" });
-    s.notify(t("Coupon created"));
+    if (r?.ok !== false) {
+      setF({ ...f, code: "", usageLimit: "", expiresAt: "", ownerEmail: "" });
+      s.notify(t("Coupon created"));
+    }
   };
   if (tab === "overview")
     return (
@@ -2033,81 +2056,33 @@ function Admin({ tab }) {
         </div>
       </Card>
     );
-  if (tab === "coupons")
+  if (tab === "coupons") {
+    const customers = s.users.filter((u) => u.role === "customer" && u.status === "active");
+    const submitAllot = async (e) => {
+      e.preventDefault();
+      if (!allotTarget || !allotEmail.trim()) return;
+      const r = await s.allotCoupon(allotTarget, allotEmail.trim());
+      if (r?.ok !== false) {
+        s.notify(t("Allotted personal coupon to {name}", { name: r.recipient || allotEmail.trim() }));
+        setAllotTarget(null);
+        setAllotEmail("");
+      }
+    };
     return (
       <div className="dgrid">
-        <Card title={t("Promo coupons")} className="wide">
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>{t("Code")}</th>
-                  <th>{t("Offer")}</th>
-                  <th>{t("Used")}</th>
-                  <th>{t("Status")}</th>
-                  <th />
-                </tr>
-              </thead>
-              <tbody>
-                {s.coupons.map((c) => (
-                  <tr key={c.code}>
-                    <td>
-                      <b className="code">{c.code}</b>
-                    </td>
-                    <td>{c.label[lang]}</td>
-                    <td>{c.uses}</td>
-                    <td>
-                      <span className={`chip ${c.active ? "ok" : "bad"}`}>
-                        {c.active ? t("active") : t("inactive")}
-                      </span>
-                    </td>
-                    <td className="row-btns">
-                      <button
-                        className="btn-sm"
-                        onClick={() => s.toggleCoupon(c.code)}
-                      >
-                        {c.active ? t("Disable") : t("Enable")}
-                      </button>
-                      <button
-                        className="btn-sm sun"
-                        onClick={() =>
-                          s.notify(
-                            t("Sent {code} to {n} customers", {
-                              code: c.code,
-                              n:
-                                s.users.filter((u) => u.role === "customer")
-                                  .length * 41,
-                            }),
-                          )
-                        }
-                      >
-                        {t("Distribute")}
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </Card>
-        <Card title={t("Generate coupon")}>
-          <div className="form-grid">
+        <Card title={t("Generate coupon")} className="wide">
+          <div className="form-grid cols3">
             <label>
               {t("Code")}
               <input
                 value={f.code}
-                onChange={(e) =>
-                  setF({ ...f, code: e.target.value.toUpperCase() })
-                }
+                onChange={(e) => setF({ ...f, code: e.target.value.toUpperCase() })}
                 placeholder="HARVEST15"
               />
             </label>
             <label>
               {t("Type")}
-              <select
-                value={f.type}
-                onChange={(e) => setF({ ...f, type: e.target.value })}
-              >
+              <select value={f.type} onChange={(e) => setF({ ...f, type: e.target.value })}>
                 <option value="percent">{t("Percentage")}</option>
                 <option value="flat">{t("Fixed amount")}</option>
                 <option value="ship">{t("Free delivery")}</option>
@@ -2116,39 +2091,202 @@ function Admin({ tab }) {
             {f.type !== "ship" && (
               <label>
                 {t("Value")}
-                <input
-                  type="number"
-                  value={f.value}
-                  onChange={(e) => setF({ ...f, value: e.target.value })}
-                />
+                <input type="number" min="1" value={f.value} onChange={(e) => setF({ ...f, value: e.target.value })} />
               </label>
             )}
             <label>
               {t("Min order (₹)")}
-              <input
-                type="number"
-                value={f.min}
-                onChange={(e) => setF({ ...f, min: e.target.value })}
-              />
+              <input type="number" min="0" value={f.min} onChange={(e) => setF({ ...f, min: e.target.value })} />
             </label>
             {f.type === "percent" && (
               <label>
                 {t("Max discount (₹)")}
-                <input
-                  type="number"
-                  value={f.max}
-                  onChange={(e) => setF({ ...f, max: e.target.value })}
-                />
+                <input type="number" min="0" value={f.max} onChange={(e) => setF({ ...f, max: e.target.value })} />
               </label>
             )}
+            <label>
+              {t("Total usage limit (optional)")}
+              <input
+                type="number"
+                min="1"
+                value={f.usageLimit}
+                onChange={(e) => setF({ ...f, usageLimit: e.target.value })}
+                placeholder={t("Unlimited")}
+              />
+            </label>
+            <label>
+              {t("Uses per customer (0 = unlimited)")}
+              <input
+                type="number"
+                min="0"
+                value={f.perUserLimit}
+                onChange={(e) => setF({ ...f, perUserLimit: e.target.value })}
+              />
+            </label>
+            <label>
+              {t("Expires at (optional)")}
+              <input
+                type="datetime-local"
+                value={f.expiresAt}
+                onChange={(e) => setF({ ...f, expiresAt: e.target.value })}
+              />
+            </label>
+            <label className="span-full">
+              {t("Allot to specific customer email (optional)")}
+              <input
+                list="allot-customers-create"
+                type="email"
+                value={f.ownerEmail}
+                onChange={(e) => setF({ ...f, ownerEmail: e.target.value })}
+                placeholder={t("Leave blank for all customers")}
+              />
+              <datalist id="allot-customers-create">
+                {customers.map((u) => (
+                  <option key={u.id} value={u.email}>
+                    {u.name}
+                  </option>
+                ))}
+              </datalist>
+            </label>
           </div>
           <button className="btn btn-dark" onClick={create}>
             <span className="btn-fill" />
             <span className="btn-txt">{t("Create coupon")}</span>
           </button>
         </Card>
+        <Card title={t("Promo & allotted coupons")} className="wide">
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>{t("Code")}</th>
+                  <th>{t("Offer")}</th>
+                  <th>{t("Usage")}</th>
+                  <th>{t("Per user")}</th>
+                  <th>{t("Status")}</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {s.coupons.map((c) => {
+                  const exhausted = c.usageLimit != null && c.uses >= c.usageLimit;
+                  const expired = c.expiresAt && new Date(c.expiresAt) <= new Date();
+                  return (
+                    <Fragment key={c.code}>
+                      <tr>
+                        <td>
+                          <b className="code">{c.code}</b>
+                          {c.ownerEmail && (
+                            <small className="muted" style={{ display: "block", marginTop: 4 }}>
+                              👤 {c.ownerEmail}
+                            </small>
+                          )}
+                        </td>
+                        <td>
+                          {c.label[lang]}
+                          {c.expiresAt && (
+                            <small className="muted" style={{ display: "block" }}>
+                              {t("Expires")} {new Date(c.expiresAt).toLocaleDateString("en-IN")}
+                            </small>
+                          )}
+                        </td>
+                        <td>
+                          {c.uses}
+                          {c.usageLimit != null ? ` / ${c.usageLimit}` : " / ∞"}
+                        </td>
+                        <td>{c.perUserLimit === 0 ? t("Unlimited") : c.perUserLimit}</td>
+                        <td>
+                          <span className={`chip ${!c.active || exhausted || expired ? "bad" : "ok"}`}>
+                            {exhausted
+                              ? t("limit reached")
+                              : expired
+                                ? t("expired")
+                                : c.active
+                                  ? t("active")
+                                  : t("inactive")}
+                          </span>
+                        </td>
+                        <td className="row-btns">
+                          <button className="btn-sm" onClick={() => s.toggleCoupon(c.code)}>
+                            {c.active ? t("Disable") : t("Enable")}
+                          </button>
+                          {!c.personal && (
+                            <button
+                              className="btn-sm sun"
+                              onClick={() => {
+                                setAllotTarget(allotTarget === c.code ? null : c.code);
+                                setAllotEmail("");
+                              }}
+                            >
+                              {t("Allot")}
+                            </button>
+                          )}
+                          {confirmDelCode === c.code ? (
+                            <>
+                              <button
+                                className="btn-sm danger"
+                                onClick={async () => {
+                                  const r = await s.deleteCoupon(c.code);
+                                  if (r?.ok !== false) s.notify(t("Coupon deleted"));
+                                  setConfirmDelCode(null);
+                                }}
+                              >
+                                {t("Confirm")}
+                              </button>
+                              <button className="btn-sm" onClick={() => setConfirmDelCode(null)}>
+                                {t("Cancel")}
+                              </button>
+                            </>
+                          ) : (
+                            <button className="btn-sm danger" onClick={() => setConfirmDelCode(c.code)}>
+                              {t("Delete")}
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                      {allotTarget === c.code && (
+                        <tr className="allot-row">
+                          <td colSpan={6}>
+                            <form onSubmit={submitAllot} className="allot-bar">
+                              <span>
+                                🎁 {t("Allot a personal single-use copy of")} <b className="code">{c.code}</b>:
+                              </span>
+                              <input
+                                list="allot-customers"
+                                type="email"
+                                value={allotEmail}
+                                onChange={(e) => setAllotEmail(e.target.value)}
+                                placeholder={t("Customer email (e.g. aarav@example.in)")}
+                                autoFocus
+                                required
+                              />
+                              <button type="submit" className="btn-sm sun">
+                                {t("Send to customer")}
+                              </button>
+                              <button type="button" className="btn-sm" onClick={() => setAllotTarget(null)}>
+                                {t("Cancel")}
+                              </button>
+                            </form>
+                          </td>
+                        </tr>
+                      )}
+                    </Fragment>
+                  );
+                })}
+              </tbody>
+            </table>
+            <datalist id="allot-customers">
+              {customers.map((u) => (
+                <option key={u.id} value={u.email}>
+                  {u.name}
+                </option>
+              ))}
+            </datalist>
+          </div>
+        </Card>
       </div>
     );
+  }
   const top = s.products.slice(0, 6);
   const cities = [
     "Delhi",

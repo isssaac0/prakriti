@@ -138,7 +138,7 @@ export function CartDrawer() {
   const coupon = s.coupons.find((c) => c.code === s.couponCode);
   const totals = calcTotals(s.cart, coupon);
   const [code, setCode] = useState(''); const [msg, setMsg] = useState(null);
-  const apply = () => { const r = s.applyCoupon(code); setMsg(r); if (r.ok) setCode(''); };
+  const apply = async () => { const r = await s.applyCoupon(code); setMsg(r); if (r.ok) setCode(''); };
   const goto = () => { s.setCartOpen(false); nav('/checkout'); };
   if (!buyer) return null;
   return (
@@ -166,9 +166,14 @@ export function CartDrawer() {
             </div>
             {s.cart.length > 0 && (
               <div className="drawer-foot">
-                <div className="coupon-row"><input value={code} onChange={(e) => setCode(e.target.value)} placeholder={t('Coupon code')} onKeyDown={(e) => e.key === 'Enter' && apply()} /><button onClick={apply} className="btn-sm">{t('Apply')}</button></div>
-                {msg && <p className={`hint ${msg.ok ? 'ok' : 'bad'}`}>{t(msg.msg.replace(/₹\d+/, '₹{n}'), { n: msg.min })}</p>}
-                {coupon && !totals.error && <p className="hint ok">🎟 {coupon.code} · −{inr(totals.discount)} <button className="link" onClick={s.removeCoupon}>{t('Remove')}</button></p>}
+                <div className="coupon-row"><input value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder={t('Coupon code')} onKeyDown={(e) => e.key === 'Enter' && apply()} /><button onClick={apply} className="btn-sm">{t('Apply')}</button></div>
+                {msg && <p className={`hint ${msg.ok ? 'ok' : 'bad'}`}>{t(msg.msg)}</p>}
+                {s.couponCode && (
+                  <p className={`hint ${totals.error ? 'bad' : 'ok'}`}>
+                    🎟 {s.couponCode} · {totals.error ? t(totals.error) : coupon?.type === 'ship' ? t('Free delivery') : `−${inr(totals.discount)}`}{' '}
+                    <button className="link" onClick={() => { s.removeCoupon(); setMsg(null); }}>{t('Remove')}</button>
+                  </p>
+                )}
                 <div className="sum"><span>{t('Subtotal')}</span><b>{inr(totals.subtotal)}</b></div>
                 <div className="sum"><span>{t('Delivery')}</span><b>{totals.shipping ? inr(totals.shipping) : t('Free')}</b></div>
                 <div className="sum total"><span>{t('Total')}</span><b>{inr(totals.total)}</b></div>
