@@ -5,7 +5,21 @@ import { ah, ok, parse, HttpError, auth, role, audit, rid } from '../lib.js';
 import { couponShape } from './catalog.js';
 
 export const admin = Router(); admin.use(auth(), role('ADMIN'));
-admin.get('/users', ah(async (_req, res) => ok(res, (await q('SELECT id,name,email,role,status,city,created_at FROM users ORDER BY created_at')).rows.map((u) => ({ id: u.id, name: u.name, email: u.email, role: u.role.toLowerCase(), status: u.status, city: u.city, joined: new Date(u.created_at).toISOString().slice(0, 10) })))));
+admin.get('/users', ah(async (_req, res) => {
+  const rows = (await q(
+    'SELECT id, name, email, role, status, city, deleted_at, created_at FROM users ORDER BY created_at',
+  )).rows;
+  ok(res, rows.map((u) => ({
+    id: u.id,
+    name: u.name,
+    email: u.deleted_at ? 'deleted' : u.email,
+    role: u.role.toLowerCase(),
+    status: u.status,
+    deleted: Boolean(u.deleted_at),
+    city: u.city,
+    joined: new Date(u.created_at).toISOString().slice(0, 10),
+  })));
+}));
 admin.patch('/users/:id/status', ah(async (req, res) => {
   const { status } = parse(z.object({ status: z.enum(['active', 'pending', 'suspended']) }), req.body);
   if (req.params.id === req.user.id) throw new HttpError(400, 'You cannot change your own status', 'SELF');

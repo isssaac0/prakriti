@@ -1928,13 +1928,13 @@ function Admin({ tab }) {
                     <td>{u.city}</td>
                     <td>
                       <span
-                        className={`chip ${u.status === "active" ? "ok" : u.status === "pending" ? "warn" : "bad"}`}
+                        className={`chip ${u.deleted ? "bad" : u.status === "active" ? "ok" : u.status === "pending" ? "warn" : "bad"}`}
                       >
-                        {t(u.status)}
+                        {u.deleted ? t("deleted") : t(u.status)}
                       </span>
                     </td>
                     <td className="row-btns">
-                      {u.status === "pending" && (
+                      {!u.deleted && u.status === "pending" && (
                         <button
                           className="btn-sm sun"
                           onClick={() => s.setUserStatus(u.id, "active")}
@@ -1942,7 +1942,7 @@ function Admin({ tab }) {
                           {t("Approve")}
                         </button>
                       )}
-                      {u.status === "active" && (
+                      {!u.deleted && u.status === "active" && (
                         <button
                           className="btn-sm danger"
                           onClick={() => s.setUserStatus(u.id, "suspended")}
@@ -1950,7 +1950,7 @@ function Admin({ tab }) {
                           {t("Suspend")}
                         </button>
                       )}
-                      {u.status === "suspended" && (
+                      {!u.deleted && u.status === "suspended" && (
                         <button
                           className="btn-sm"
                           onClick={() => s.setUserStatus(u.id, "active")}
@@ -2031,8 +2031,17 @@ function Admin({ tab }) {
                     <b>{o.id}</b>
                   </td>
                   <td>
-                    {s.users.find((u) => u.id === o.userId)?.name ||
-                      s.user.name}
+                    {(() => {
+                      const u = s.users.find((x) => x.id === o.userId);
+                      const nm = o.customerName || u?.name || o.address?.name || t("Customer");
+                      const del = o.customerDeleted || u?.deleted;
+                      return (
+                        <>
+                          {nm}
+                          {del && <small className="muted"> ({t("deleted")})</small>}
+                        </>
+                      );
+                    })()}
                   </td>
                   <td>{o.city}</td>
                   <td>{inr(o.total)}</td>
@@ -2722,22 +2731,36 @@ function ProfilePanel({ onDeleted }) {
         </form>
       </Card>
 
-      {role !== "admin" && (
-        <Card title={t("Account & security")}>
-          <p className="muted small" style={{ marginBottom: 18 }}>
-            {t("Need to leave Prakriti? You can permanently delete your")}{" "}
-            {t(role)} {t("account and personal data below.")}
-          </p>
-          <button
-            type="button"
-            className="btn-sm danger"
-            style={{ padding: "12px 20px" }}
-            onClick={() => setConfirmOpen(true)}
-          >
-            {t("Delete my account")}
-          </button>
-        </Card>
-      )}
+      {role !== "admin" && (() => {
+        const inDeliveryCount =
+          role === "customer"
+            ? s.orders.filter((o) => o.userId === u.id && o.status === "ACTIVE" && getStage(o) < 6).length
+            : role === "seller"
+              ? s.orders.filter((o) => o.status === "ACTIVE" && o.items.some((i) => i.sellerId === u.sellerId && i.stage < 6)).length
+              : s.orders.filter((o) => o.status === "ACTIVE" && o.items.some((i) => i.farmerId === u.farmerId && i.stage < 6)).length;
+        return (
+          <Card title={t("Account & security")}>
+            <p className="muted small" style={{ marginBottom: 18 }}>
+              {t("Need to leave Prakriti? You can permanently delete your")}{" "}
+              {t(role)} {t("account and personal data below.")}
+            </p>
+            {inDeliveryCount > 0 && (
+              <p className="hint bad" role="alert" style={{ marginBottom: 14 }}>
+                🚚 {t("Account deletion is disabled while you have {n} order(s) currently in delivery.", { n: inDeliveryCount })}
+              </p>
+            )}
+            <button
+              type="button"
+              className="btn-sm danger"
+              disabled={inDeliveryCount > 0}
+              style={{ padding: "12px 20px", ...(inDeliveryCount > 0 ? { opacity: 0.5, cursor: "not-allowed" } : {}) }}
+              onClick={() => setConfirmOpen(true)}
+            >
+              {t("Delete my account")}
+            </button>
+          </Card>
+        );
+      })()}
 
       <AnimatePresence>
         {confirmOpen && (

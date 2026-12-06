@@ -222,6 +222,37 @@ users.delete('/me', ah(async (req, res) => {
   }
   await tx(async (c) => {
     const uid = req.user.id;
+    const activeOrders = (await c.query(
+      `SELECT count(*)::int n FROM orders o
+       WHERE o.user_id=$1 AND o.status='ACTIVE'
+         AND EXISTS (SELECT 1 FROM order_items i WHERE i.order_id=o.id AND i.stage<6)`,
+      [uid],
+    )).rows[0].n;
+    if (activeOrders > 0) {
+      throw new HttpError(409, 'You cannot delete your account while you have an order currently in delivery. Please wait until all active orders are delivered.', 'ACTIVE_ORDERS');
+    }
+    if (req.user.role === 'SELLER' && req.user.seller_id) {
+      const activeFulfill = (await c.query(
+        `SELECT count(*)::int n FROM order_items i
+         JOIN orders o ON o.id=i.order_id
+         WHERE i.seller_id=$1 AND o.status='ACTIVE' AND i.stage<6`,
+        [req.user.seller_id],
+      )).rows[0].n;
+      if (activeFulfill > 0) {
+        throw new HttpError(409, 'You cannot delete your account while you have customer orders currently in delivery.', 'ACTIVE_ORDERS');
+      }
+    }
+    if (req.user.role === 'FARMER' && req.user.farmer_id) {
+      const activeFulfill = (await c.query(
+        `SELECT count(*)::int n FROM order_items i
+         JOIN orders o ON o.id=i.order_id
+         WHERE i.farmer_id=$1 AND o.status='ACTIVE' AND i.stage<6`,
+        [req.user.farmer_id],
+      )).rows[0].n;
+      if (activeFulfill > 0) {
+        throw new HttpError(409, 'You cannot delete your account while you have direct farm orders currently in delivery.', 'ACTIVE_ORDERS');
+      }
+    }
     await c.query("UPDATE subscriptions SET status='cancelled' WHERE user_id=$1 AND status IN ('active','paused','pending')", [uid]);
     await c.query('DELETE FROM addresses WHERE user_id=$1', [uid]);
     await c.query('DELETE FROM carts WHERE user_id=$1', [uid]);
@@ -268,7 +299,7 @@ users.delete('/me', ah(async (req, res) => {
       await c.query('DELETE FROM users WHERE id=$1', [uid]);
     } else {
       await c.query(
-        "UPDATE users SET name='Deleted Account', email=$2, password_hash='DELETED', phone=NULL, city=NULL, status='suspended' WHERE id=$1",
+        "UPDATE users SET email=$2, password_hash='DELETED', phone=NULL, status='suspended', deleted_at=now() WHERE id=$1",
         [uid, `deleted-${uid}@deleted.prakriti.local`],
       );
     }
