@@ -31,9 +31,10 @@ function HomeSearch() {
   return (
     <div className="hsearch" ref={box} data-lenis-prevent>
       <form onSubmit={submit} role="search">
-        <span aria-hidden="true">🔍</span>
+        <svg className="hs-ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7.5" /><path d="m20 20-3.5-3.5" /></svg>
         <input value={q} onChange={(e) => { setQ(e.target.value); setOpen(true); }} onFocus={() => setOpen(true)} onKeyDown={(e) => e.key === 'Escape' && setOpen(false)} placeholder={t('Search products, places…')} aria-label={t('Search products, places…')} />
         {q && <button type="button" className="hs-clear" onClick={() => setQ('')} aria-label="Clear">✕</button>}
+        <button type="submit" className="hs-go" aria-label={t('Search')}>→</button>
       </form>
       {open && term && (
         <div className="hs-results">

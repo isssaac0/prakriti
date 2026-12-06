@@ -14,6 +14,34 @@ export const LINKS = [
 export const OPEN_LINKS = [['/journal', 'Journal'], ['/eco', 'Eco Impact']];
 export const linksFor = (buyer) => (buyer ? LINKS : OPEN_LINKS);
 
+const InstallIcon = () => (
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M12 3v12m0 0l-4-4m4 4l4-4" /><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
+  </svg>
+);
+
+function useInstallPrompt(onAccepted) {
+  const isStandalone = () => window.matchMedia?.('(display-mode: standalone)').matches || window.navigator.standalone === true;
+  const [canInstall, setCanInstall] = useState(() => !isStandalone() && !!window.__prkInstallPrompt);
+  useEffect(() => {
+    const sync = () => setCanInstall(!isStandalone() && !!window.__prkInstallPrompt);
+    window.addEventListener('prk-install-ready', sync);
+    return () => window.removeEventListener('prk-install-ready', sync);
+  }, []);
+  const installApp = async () => {
+    const p = window.__prkInstallPrompt;
+    if (!p) return;
+    p.prompt();
+    const { outcome } = await p.userChoice.catch(() => ({ outcome: 'dismissed' }));
+    if (outcome === 'accepted') {
+      window.__prkInstallPrompt = null;
+      setCanInstall(false);
+      onAccepted?.();
+    }
+  };
+  return { canInstall, installApp };
+}
+
 export function Preloader({ onDone }) {
   const { t } = useI18n(); const ref = useRef(); const num = useRef();
   useEffect(() => {
@@ -44,19 +72,7 @@ export function Curtain() {
 
 export function Nav() {
   const { t, lang } = useI18n(); const [open, setOpen] = useState(false); const buyer = useBuyer();
-  const [canInstall, setCanInstall] = useState(() => !!window.__prkInstallPrompt);
-  useEffect(() => {
-    const sync = () => setCanInstall(!!window.__prkInstallPrompt);
-    window.addEventListener('prk-install-ready', sync);
-    return () => window.removeEventListener('prk-install-ready', sync);
-  }, []);
-  const installApp = async () => {
-    const p = window.__prkInstallPrompt;
-    if (!p) return;
-    p.prompt();
-    const { outcome } = await p.userChoice.catch(() => ({ outcome: 'dismissed' }));
-    if (outcome === 'accepted') { window.__prkInstallPrompt = null; setCanInstall(false); setOpen(false); }
-  };
+  const { canInstall, installApp } = useInstallPrompt(() => setOpen(false));
   const { cart, user, setLang, setCartOpen } = useStore((s) => ({ cart: s.cart, user: s.user, setLang: s.setLang, setCartOpen: s.setCartOpen }), shallow);
   const count = cart.reduce((a, l) => a + l.qty, 0); const loc = useLocation(); const [solid, setSolid] = useState(false); const [onDark, setOnDark] = useState(false); const navRef = useRef();
   useEffect(() => { setOpen(false); }, [loc.pathname]);
@@ -108,7 +124,7 @@ export function Nav() {
                 </motion.li>
               ))}
             </ul>
-            <div className="menu-foot"><span>{t('Delivering pan-India across all 28 states & 8 UTs')}</span>{canInstall ? <button type="button" className="install-btn" onClick={installApp}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 3v12m0 0l-4-4m4 4l4-4" /><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" /></svg><span>{t('Install app')}</span></button> : <span>Jalandhar · Delhi · Mumbai · Bengaluru · Kolkata</span>}</div>
+            <div className="menu-foot"><span>{t('Delivering pan-India across all 28 states & 8 UTs')}</span>{canInstall ? <button type="button" className="install-btn" onClick={installApp}><InstallIcon /><span>{t('Install app')}</span></button> : <span>Jalandhar · Delhi · Mumbai · Bengaluru · Kolkata</span>}</div>
           </motion.div>
         )}
       </AnimatePresence>
@@ -167,14 +183,18 @@ export function CartDrawer() {
 }
 
 export function Footer() {
-  const { t } = useI18n(); const buyer = useBuyer(); const user = useStore((s) => s.user);
+  const { t } = useI18n(); const buyer = useBuyer();
+  const { canInstall, installApp } = useInstallPrompt();
   return (
     <footer className="footer">
       <Marquee items={['Farm-direct', 'Certified organic', 'Plastic-free packaging', 'Fair price to farmers', 'Made in India']} speed={50} className="foot-marquee" />
       <div className="foot-grid">
         <div>
           <h2 className="foot-big">{t('Eat honest food.')}</h2>
-          <Magnetic><Link to={buyer ? '/shop' : '/dashboard'} className="btn btn-sun" data-cursor="hover"><span className="btn-fill" /><span className="btn-txt">{buyer ? t('Shop the harvest') : t('Open my dashboard')} →</span></Link></Magnetic>
+          <div className="row-btns">
+            <Magnetic><Link to={buyer ? '/shop' : '/dashboard'} className="btn btn-sun" data-cursor="hover"><span className="btn-fill" /><span className="btn-txt">{buyer ? t('Shop the harvest') : t('Open my dashboard')} →</span></Link></Magnetic>
+            {canInstall && <button type="button" className="foot-install" onClick={installApp} data-cursor="hover"><InstallIcon /><span>{t('Install app')}</span></button>}
+          </div>
         </div>
         <div className="foot-cols">
           <div><h4>{t('Explore')}</h4>{linksFor(buyer).map(([to, l]) => <Link key={to} to={to}>{t(l)}</Link>)}</div>
