@@ -114,6 +114,7 @@ export const useStore = create(
           return { ok: true, user };
         },
         login: async ({ email, password, role }) => guard(async () => get()._session(await post('/auth/login', { email, password, role: role?.toUpperCase() }))),
+        sendOtp: async ({ name, email, role }) => guard(() => post('/auth/send-otp', { name, email, role: role?.toUpperCase() })),
         // registering never signs the person in — they sign in afterwards
         register: async (payload) => guard(async () => {
           const d = await post('/auth/register', { ...payload, role: payload.role?.toUpperCase() });
