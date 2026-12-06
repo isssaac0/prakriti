@@ -25,7 +25,7 @@ export default function AdminLogin() {
     go(login({ email: f.email, password: f.pass, role: "ADMIN" }));
   };
   return (
-    <div className="page wrap auth" style={{ justifyContent: "center" }}>
+    <div className="page wrap auth-single">
       <form className="auth-card" onSubmit={submit} noValidate>
         <p className="eyebrow">Staff only</p>
         <h1 className="h2">🛡️ Admin sign in</h1>

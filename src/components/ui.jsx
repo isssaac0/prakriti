@@ -201,7 +201,7 @@ export function LineChart({ data, labels, h = 180, color = 'var(--moss)' }) {
       <path d={`${d} L${w},${h} L0,${h} Z`} fill="url(#lg)" />
       <motion.path d={d} fill="none" stroke={color} strokeWidth="3" strokeLinecap="round" initial={{ pathLength: 0 }} whileInView={{ pathLength: 1 }} viewport={{ once: true }} transition={{ duration: 1.4 }} />
       {pts.map((p, i) => <circle key={i} cx={p[0]} cy={p[1]} r="4" fill="#fff" stroke={color} strokeWidth="2" />)}
-      {labels && labels.map((l, i) => <text key={i} x={i * step} y={h - 2} fontSize="11" textAnchor={i === 0 ? 'start' : i === labels.length - 1 ? 'end' : 'middle'} fill="currentColor" opacity=".55">{l}</text>)}
+      {labels && labels.map((l, i) => <text key={i} x={i * step} y={h - 2} fontSize="13" textAnchor={i === 0 ? 'start' : i === labels.length - 1 ? 'end' : 'middle'} fill="currentColor" opacity=".6">{l}</text>)}
     </svg>
   );
 }

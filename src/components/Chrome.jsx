@@ -91,7 +91,7 @@ export function Nav() {
             <ul>
               {[['/', 'Home'], ...linksFor(buyer), [user ? '/dashboard' : '/auth', user ? 'Dashboard' : 'Sign in']].map(([to, label], i) => (
                 <motion.li key={to + label} initial={{ y: 60, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ delay: 0.25 + i * 0.05, duration: 0.6 }}>
-                  <Link to={to} data-cursor="hover"><em>{String(i + 1).padStart(2, '0')}</em>{t(label)}</Link>
+                  <Link to={to} data-cursor="hover" onClick={() => setOpen(false)}><em>{String(i + 1).padStart(2, '0')}</em>{t(label)}</Link>
                 </motion.li>
               ))}
             </ul>

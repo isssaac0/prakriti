@@ -75,7 +75,7 @@ export default function Home({ ready }) {
       gsap.to('.hero-copy', { y: -70, ease: 'none', scrollTrigger: { trigger: '.hero', start: 'top top', end: 'bottom top', scrub: true } });
       // horizontal journey
       const mm = gsap.matchMedia();
-      mm.add('(min-width: 900px)', () => {
+      mm.add('(min-width: 1001px)', () => {
         const track = root.current.querySelector('.j-track');
         const dist = () => track.scrollWidth - window.innerWidth;
         gsap.to(track, { x: () => -dist(), ease: 'none', scrollTrigger: { trigger: '.journey', pin: true, scrub: 0.8, end: () => '+=' + dist(), invalidateOnRefresh: true, refreshPriority: 2 } });
@@ -190,7 +190,7 @@ export default function Home({ ready }) {
       {/* ---------- REWARDS ---------- */}
       <section className="rewards-band">
         <div className="wrap rb-grid">
-          <div className="wheel-deco" aria-hidden="true"><div className="wd-pointer" /><div className="wd-wheel">{['5%', '₹50', '🚚', '10%', '⭐', '₹100', '🍀', '15%'].map((l, i) => <span key={i} style={{ transform: `rotate(${i * 45 + 22.5}deg) translateY(-120px)` }}>{l}</span>)}</div></div>
+          <div className="wheel-deco" aria-hidden="true"><div className="wd-pointer" /><div className="wd-wheel">{['5%', '₹50', '🚚', '10%', '⭐', '₹100', '🍀', '15%'].map((l, i) => <span key={i} style={{ transform: `rotate(${i * 45 + 22.5}deg) translateY(calc(var(--wr, 120px) * -1))` }}>{l}</span>)}</div></div>
           <div>
             <p className="eyebrow" data-reveal>{t('Rewards & games')}</p>
             <Words className="h2" text={t('Spend ₹1,000. Spin the wheel.')} />
