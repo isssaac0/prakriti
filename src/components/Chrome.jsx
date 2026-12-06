@@ -44,6 +44,19 @@ export function Curtain() {
 
 export function Nav() {
   const { t, lang } = useI18n(); const [open, setOpen] = useState(false); const buyer = useBuyer();
+  const [canInstall, setCanInstall] = useState(() => !!window.__prkInstallPrompt);
+  useEffect(() => {
+    const sync = () => setCanInstall(!!window.__prkInstallPrompt);
+    window.addEventListener('prk-install-ready', sync);
+    return () => window.removeEventListener('prk-install-ready', sync);
+  }, []);
+  const installApp = async () => {
+    const p = window.__prkInstallPrompt;
+    if (!p) return;
+    p.prompt();
+    const { outcome } = await p.userChoice.catch(() => ({ outcome: 'dismissed' }));
+    if (outcome === 'accepted') { window.__prkInstallPrompt = null; setCanInstall(false); setOpen(false); }
+  };
   const { cart, user, setLang, setCartOpen } = useStore((s) => ({ cart: s.cart, user: s.user, setLang: s.setLang, setCartOpen: s.setCartOpen }), shallow);
   const count = cart.reduce((a, l) => a + l.qty, 0); const loc = useLocation(); const [solid, setSolid] = useState(false); const [onDark, setOnDark] = useState(false); const navRef = useRef();
   useEffect(() => { setOpen(false); }, [loc.pathname]);
@@ -95,7 +108,7 @@ export function Nav() {
                 </motion.li>
               ))}
             </ul>
-            <div className="menu-foot"><span>{t('Delivering pan-India across all 28 states & 8 UTs')}</span><span>Jalandhar · Delhi · Mumbai · Bengaluru · Kolkata</span></div>
+            <div className="menu-foot"><span>{t('Delivering pan-India across all 28 states & 8 UTs')}</span>{canInstall ? <button type="button" className="install-btn" onClick={installApp}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 3v12m0 0l-4-4m4 4l4-4" /><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" /></svg><span>{t('Install app')}</span></button> : <span>Jalandhar · Delhi · Mumbai · Bengaluru · Kolkata</span>}</div>
           </motion.div>
         )}
       </AnimatePresence>

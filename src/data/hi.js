@@ -632,5 +632,6 @@ export const HI = {
  "Pick harvest location on map": "नक़्शे पर फ़सल का स्थान चुनें",
  "State / UT": "राज्य / केंद्र शासित प्रदेश",
  "City / Town / Village": "शहर / कस्बा / गाँव",
- "City / Town": "शहर / कस्बा"
+ "City / Town": "शहर / कस्बा",
+ "Install app": "ऐप इंस्टॉल करें"
 };

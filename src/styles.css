@@ -55,7 +55,8 @@ code,.code{font-family:var(--f-mono);background:rgba(242,169,59,.25);padding:2px
 .menu-btn{width:44px;height:44px;border-radius:50%;background:var(--forest);display:grid;place-content:center;gap:6px}.menu-btn i{display:block;width:20px;height:2px;background:var(--cream);transition:.35s}.nav.open .menu-btn i:first-child{transform:translateY(4px) rotate(45deg)}.nav.open .menu-btn i:last-child{transform:translateY(-4px) rotate(-45deg)}
 .menu{position:fixed;inset:0;z-index:70;background:var(--forest);color:var(--cream);display:flex;flex-direction:column;padding:84px clamp(20px,5vw,64px) 24px;overflow-y:auto;overscroll-behavior:contain}
 .menu ul{list-style:none;display:grid;gap:0;margin-block:auto}.menu li a{display:flex;align-items:baseline;gap:14px;font-family:var(--f-display);font-size:clamp(1.35rem,3.4vw,2.2rem);line-height:1.2;padding:5px 0;transition:.3s}.menu li a:hover{color:var(--sun);padding-left:10px}.menu li em{font-family:var(--f-mono);font-size:.7rem;font-style:normal;opacity:.5}
-.menu-foot{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap;margin-top:20px;font-family:var(--f-mono);font-size:.72rem;opacity:.65}
+.menu-foot{display:flex;justify-content:space-between;align-items:center;gap:20px;flex-wrap:wrap;margin-top:20px;font-family:var(--f-mono);font-size:.72rem}.menu-foot>span{opacity:.65}
+.install-btn{font-family:var(--f-body);font-size:.88rem;font-weight:700;letter-spacing:-.01em;display:inline-flex;align-items:center;gap:9px;padding:10px 20px;border-radius:99px;background:var(--sun);color:var(--ink);box-shadow:0 12px 28px -10px rgba(0,0,0,.45);transition:transform .25s,background-color .25s,box-shadow .25s}.install-btn:hover{background:#f7b955;transform:translateY(-2px);box-shadow:0 16px 32px -10px rgba(0,0,0,.55)}
 
 /* buttons */
 .magnetic{display:inline-block}
